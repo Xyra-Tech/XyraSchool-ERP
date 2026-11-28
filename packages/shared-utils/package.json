@@ -1,0 +1,30 @@
+{
+  "name": "@xyratech/shared-utils",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./modules": "./src/modules/index.ts",
+    "./modules/portal": "./src/modules/portal/index.ts",
+    "./modules/staff": "./src/modules/staff/index.ts",
+    "./modules/hod": "./src/modules/hod/index.ts",
+    "./modules/admin": "./src/modules/admin/index.ts",
+    "./modules/payroll": "./src/modules/payroll/index.ts",
+    "./modules/timetable": "./src/modules/timetable/index.ts",
+    "./portalDataset": "./src/portalDataset.ts",
+    "./staffDataset": "./src/staffDataset.ts",
+    "./hodEngine": "./src/hodEngine.ts",
+    "./adminEngine": "./src/adminEngine.ts",
+    "./payrollEngine": "./src/payrollEngine.ts",
+    "./timetableEngine": "./src/timetableEngine.ts"
+  },
+  "dependencies": {
+    "@xyratech/shared-types": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3"
+  }
+}

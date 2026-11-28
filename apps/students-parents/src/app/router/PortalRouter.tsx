@@ -1,0 +1,134 @@
+import React from 'react';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { PortalRole } from '@xyratech/shared-types/portal';
+import { PortalProvider, usePortal } from '../providers/PortalProvider';
+import { PortalShell } from '../../layouts/PortalLayout/PortalShell';
+import { PortalLoginPage } from '../../authentication/login/PortalLoginPage';
+import { ParentDashboardPage } from '../../dashboards/parent/ParentDashboardPage';
+import { MyChildrenPage } from '../../dashboards/parent/MyChildrenPage';
+import { StudentDashboardPage } from '../../dashboards/student/StudentDashboardPage';
+import { StudentProfileViewPage } from '../../modules/student-profile/StudentProfileViewPage';
+import { AttendancePage } from '../../modules/attendance/AttendancePage';
+import { ExaminationsPage } from '../../modules/examinations/ExaminationsPage';
+import { TimetablePage } from '../../modules/timetable/TimetablePage';
+import { HomeworkPage } from '../../modules/homework/HomeworkPage';
+import { SubjectsPage } from '../../modules/assignments/SubjectsPage';
+import { LearningResourcesPage } from '../../modules/assignments/LearningResourcesPage';
+import { FeesPaymentsPage } from '../../modules/fees/FeesPaymentsPage';
+import { PaymentHistoryPage } from '../../modules/payments/PaymentHistoryPage';
+import { TransportPage } from '../../modules/transport/TransportPage';
+import { AnnouncementsPage } from '../../modules/announcements/AnnouncementsPage';
+import { SchoolEventsPage } from '../../modules/announcements/SchoolEventsPage';
+import { CommunicationPage } from '../../modules/communication/CommunicationPage';
+import {
+  HelpSupportPage,
+  MyAccountPage,
+  SettingsPage,
+} from '../../modules/notifications/AccountPages';
+
+const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user } = usePortal();
+  const location = useLocation();
+  if (!user) return <Navigate to="/portal/login" state={{ from: location }} replace />;
+  return <>{children}</>;
+};
+
+const RoleRoute: React.FC<{ allowedRole: PortalRole; children: React.ReactNode }> = ({
+  allowedRole,
+  children,
+}) => {
+  const { user } = usePortal();
+  if (!user) return <Navigate to="/portal/login" replace />;
+  if (user.role !== allowedRole) {
+    return (
+      <Navigate
+        to={user.role === 'PARENT' ? '/portal/parent/dashboard' : '/portal/student/dashboard'}
+        replace
+      />
+    );
+  }
+  return <>{children}</>;
+};
+
+const RootRedirect: React.FC = () => {
+  const { user } = usePortal();
+  if (!user) return <Navigate to="/portal/login" replace />;
+  return (
+    <Navigate
+      to={user.role === 'PARENT' ? '/portal/parent/dashboard' : '/portal/student/dashboard'}
+      replace
+    />
+  );
+};
+
+export const PortalRouter: React.FC = () => (
+  <PortalProvider>
+    <Routes>
+      <Route path="/" element={<RootRedirect />} />
+      <Route path="/portal" element={<RootRedirect />} />
+      <Route path="/portal/login" element={<PortalLoginPage />} />
+
+      {/* Parent Portal */}
+      <Route
+        path="/portal/parent"
+        element={
+          <ProtectedRoute>
+            <RoleRoute allowedRole="PARENT">
+              <PortalShell />
+            </RoleRoute>
+          </ProtectedRoute>
+        }
+      >
+        <Route index element={<Navigate to="dashboard" replace />} />
+        <Route path="dashboard" element={<ParentDashboardPage />} />
+        <Route path="children" element={<MyChildrenPage />} />
+        <Route path="student-profile" element={<StudentProfileViewPage />} />
+        <Route path="attendance" element={<AttendancePage />} />
+        <Route path="examinations" element={<ExaminationsPage mode="examinations" />} />
+        <Route path="timetable" element={<TimetablePage />} />
+        <Route path="homework" element={<HomeworkPage />} />
+        <Route path="resources" element={<LearningResourcesPage />} />
+        <Route path="fees" element={<FeesPaymentsPage />} />
+        <Route path="payment-history" element={<PaymentHistoryPage />} />
+        <Route path="transport" element={<TransportPage />} />
+        <Route path="events" element={<SchoolEventsPage />} />
+        <Route path="announcements" element={<AnnouncementsPage />} />
+        <Route path="communication" element={<CommunicationPage />} />
+        <Route path="account" element={<MyAccountPage />} />
+        <Route path="settings" element={<SettingsPage />} />
+        <Route path="support" element={<HelpSupportPage />} />
+      </Route>
+
+      {/* Student Portal */}
+      <Route
+        path="/portal/student"
+        element={
+          <ProtectedRoute>
+            <RoleRoute allowedRole="STUDENT">
+              <PortalShell />
+            </RoleRoute>
+          </ProtectedRoute>
+        }
+      >
+        <Route index element={<Navigate to="dashboard" replace />} />
+        <Route path="dashboard" element={<StudentDashboardPage />} />
+        <Route path="timetable" element={<TimetablePage />} />
+        <Route path="subjects" element={<SubjectsPage />} />
+        <Route path="homework" element={<HomeworkPage />} />
+        <Route path="materials" element={<LearningResourcesPage />} />
+        <Route path="attendance" element={<AttendancePage />} />
+        <Route path="results" element={<ExaminationsPage mode="results" />} />
+        <Route path="progress" element={<ExaminationsPage mode="progress" />} />
+        <Route path="report-cards" element={<ExaminationsPage mode="report-cards" />} />
+        <Route path="announcements" element={<AnnouncementsPage />} />
+        <Route path="events" element={<SchoolEventsPage />} />
+        <Route path="transport" element={<TransportPage />} />
+        <Route path="profile" element={<StudentProfileViewPage />} />
+        <Route path="settings" element={<SettingsPage />} />
+        <Route path="support" element={<HelpSupportPage />} />
+      </Route>
+
+      <Route path="*" element={<RootRedirect />} />
+    </Routes>
+  </PortalProvider>
+);

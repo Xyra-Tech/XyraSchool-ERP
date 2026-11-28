@@ -1,0 +1,196 @@
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import {
+  clearStaffSession,
+  restoreStaffSession,
+  saveStaffSession,
+  staffApi,
+} from '@xyratech/api-client/staff';
+import {
+  StaffAuthSession,
+  StaffPreferences,
+  StaffTopRole,
+  StaffUser,
+  TeacherNotificationItem,
+} from '@xyratech/shared-types/staff';
+
+interface StaffContextValue {
+  user: StaffUser | null;
+  session: StaffAuthSession | null;
+  authLoading: boolean;
+  notifications: TeacherNotificationItem[];
+  unreadCount: number;
+  searchQuery: string;
+  setSearchQuery: (q: string) => void;
+  signIn: (
+    identifier: string,
+    password: string,
+    rememberMe: boolean,
+    selectedRole?: StaffTopRole
+  ) => Promise<StaffUser>;
+  signOut: () => Promise<void>;
+  refreshNotifications: () => Promise<void>;
+  markNotificationRead: (id: string) => Promise<void>;
+  markAllNotificationsRead: () => Promise<void>;
+  updateProfile: (payload: { mobile?: string; qualification?: string }) => Promise<void>;
+  updateSettings: (payload: Partial<StaffPreferences>) => Promise<void>;
+  notify: (message: string, severity?: 'success' | 'info' | 'warning' | 'error') => void;
+  toast: { open: boolean; message: string; severity: 'success' | 'info' | 'warning' | 'error' };
+  closeToast: () => void;
+}
+
+const StaffContext = createContext<StaffContextValue | undefined>(undefined);
+
+export const StaffProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [session, setSession] = useState<StaffAuthSession | null>(() => restoreStaffSession());
+  const [authLoading, setAuthLoading] = useState(false);
+  const [notifications, setNotifications] = useState<TeacherNotificationItem[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [toast, setToast] = useState<{
+    open: boolean;
+    message: string;
+    severity: 'success' | 'info' | 'warning' | 'error';
+  }>({ open: false, message: '', severity: 'info' });
+
+  const user = session?.user || null;
+
+  const notify = useCallback(
+    (message: string, severity: 'success' | 'info' | 'warning' | 'error' = 'info') => {
+      setToast({ open: true, message, severity });
+    },
+    []
+  );
+
+  const closeToast = useCallback(() => {
+    setToast((prev) => ({ ...prev, open: false }));
+  }, []);
+
+  // Session expiry monitor
+  useEffect(() => {
+    if (!session) return;
+    const timer = setInterval(() => {
+      if (new Date(session.expiresAt) < new Date()) {
+        clearStaffSession();
+        setSession(null);
+        setNotifications([]);
+        notify('Your staff session has expired. Please sign in again.', 'warning');
+      }
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [session, notify]);
+
+  const refreshNotifications = useCallback(async () => {
+    if (!user) return;
+    try {
+      const list = await staffApi.getNotifications();
+      setNotifications(list);
+    } catch {
+      // Ignore notification background fetch error
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) {
+      setNotifications([]);
+      return;
+    }
+    refreshNotifications();
+  }, [user, refreshNotifications]);
+
+  const signIn = useCallback(
+    async (
+      identifier: string,
+      password: string,
+      rememberMe: boolean,
+      selectedRole?: StaffTopRole
+    ): Promise<StaffUser> => {
+      setAuthLoading(true);
+      try {
+        const next = await staffApi.login(identifier, password, rememberMe, selectedRole);
+        saveStaffSession(next);
+        setSession(next);
+        return next.user;
+      } finally {
+        setAuthLoading(false);
+      }
+    },
+    []
+  );
+
+  const signOut = useCallback(async () => {
+    await staffApi.logout();
+    setSession(null);
+    setNotifications([]);
+  }, []);
+
+  const markNotificationRead = useCallback(async (id: string) => {
+    await staffApi.markNotificationRead(id);
+    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
+  }, []);
+
+  const markAllNotificationsRead = useCallback(async () => {
+    await staffApi.markAllNotificationsRead();
+    setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+  }, []);
+
+  const updateProfile = useCallback(
+    async (payload: { mobile?: string; qualification?: string }) => {
+      const updatedUser = await staffApi.updateProfile(payload);
+      setSession((prev) => {
+        if (!prev) return prev;
+        const next = { ...prev, user: updatedUser };
+        saveStaffSession(next);
+        return next;
+      });
+      notify('Staff profile updated cleanly.', 'success');
+    },
+    [notify]
+  );
+
+  const updateSettings = useCallback(
+    async (payload: Partial<StaffPreferences>) => {
+      const updatedUser = await staffApi.updateSettings(payload);
+      setSession((prev) => {
+        if (!prev) return prev;
+        const next = { ...prev, user: updatedUser };
+        saveStaffSession(next);
+        return next;
+      });
+      notify('Preferences saved.', 'success');
+    },
+    [notify]
+  );
+
+  const unreadCount = notifications.filter((n) => !n.isRead).length;
+
+  return (
+    <StaffContext.Provider
+      value={{
+        user,
+        session,
+        authLoading,
+        notifications,
+        unreadCount,
+        searchQuery,
+        setSearchQuery,
+        signIn,
+        signOut,
+        refreshNotifications,
+        markNotificationRead,
+        markAllNotificationsRead,
+        updateProfile,
+        updateSettings,
+        notify,
+        toast,
+        closeToast,
+      }}
+    >
+      {children}
+    </StaffContext.Provider>
+  );
+};
+
+export function useStaff(): StaffContextValue {
+  const ctx = useContext(StaffContext);
+  if (!ctx) throw new Error('useStaff must be used inside StaffProvider');
+  return ctx;
+}

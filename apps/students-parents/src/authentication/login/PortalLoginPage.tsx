@@ -1,0 +1,632 @@
+import React, { useState } from 'react';
+import {
+  Alert,
+  Box,
+  Button,
+  Checkbox,
+  Chip,
+  CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Divider,
+  FormControlLabel,
+  Grid,
+  IconButton,
+  InputAdornment,
+  Link,
+  Paper,
+  Step,
+  StepLabel,
+  Stepper,
+  TextField,
+  Typography,
+} from '@mui/material';
+import {
+  School as SchoolIcon,
+  Visibility,
+  VisibilityOff,
+  LockOutlined as LockIcon,
+  SupportAgentOutlined as SupportIcon,
+  CheckCircleOutline as VerifiedIcon,
+} from '@mui/icons-material';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { usePortal } from '../../app/providers/PortalProvider';
+import { portalApi } from '@xyratech/api-client/portal';
+
+export const PortalLoginPage: React.FC = () => {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { signIn, authLoading } = usePortal();
+
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  // Forgot Password / Account Verification / Reset Dialog State
+  const [resetOpen, setResetOpen] = useState(false);
+  const [resetStep, setResetStep] = useState<0 | 1 | 2>(0);
+  const [resetIdentifier, setResetIdentifier] = useState('');
+  const [maskedContact, setMaskedContact] = useState('');
+  const [devOtpHint, setDevOtpHint] = useState<string | undefined>(undefined);
+  const [otpInput, setOtpInput] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [resetError, setResetError] = useState<string | null>(null);
+  const [resetSuccess, setResetSuccess] = useState<string | null>(null);
+  const [resetBusy, setResetBusy] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    if (!identifier.trim()) {
+      setError('Please enter your registered email address, mobile number, or username.');
+      return;
+    }
+    if (!password) {
+      setError('Please enter your password.');
+      return;
+    }
+
+    try {
+      const authenticatedUser = await signIn(identifier.trim(), password, rememberMe);
+      const fromPath = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
+
+      if (authenticatedUser.role === 'PARENT') {
+        const safeTarget =
+          fromPath && fromPath.startsWith('/portal/parent')
+            ? fromPath
+            : '/portal/parent/dashboard';
+        navigate(safeTarget, { replace: true });
+      } else {
+        const safeTarget =
+          fromPath && fromPath.startsWith('/portal/student')
+            ? fromPath
+            : '/portal/student/dashboard';
+        navigate(safeTarget, { replace: true });
+      }
+    } catch (err: any) {
+      setError(err?.message || 'Sign in failed. Please check your credentials.');
+    }
+  };
+
+  const openResetDialog = () => {
+    setResetOpen(true);
+    setResetStep(0);
+    setResetIdentifier(identifier);
+    setMaskedContact('');
+    setDevOtpHint(undefined);
+    setOtpInput('');
+    setNewPassword('');
+    setConfirmNewPassword('');
+    setResetError(null);
+    setResetSuccess(null);
+  };
+
+  const handleRequestOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setResetError(null);
+    if (!resetIdentifier.trim()) {
+      setResetError('Enter your registered email, mobile number, or username.');
+      return;
+    }
+    setResetBusy(true);
+    try {
+      const res = await portalApi.requestPasswordReset(resetIdentifier.trim());
+      setMaskedContact(res.maskedContact);
+      setDevOtpHint(res.devVerificationCodeHint);
+      setResetStep(1);
+    } catch (err: any) {
+      setResetError(err?.message || 'Unable to verify account.');
+    } finally {
+      setResetBusy(false);
+    }
+  };
+
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setResetError(null);
+    if (otpInput.trim().length !== 6) {
+      setResetError('Please enter the 6-digit verification code.');
+      return;
+    }
+    setResetBusy(true);
+    try {
+      await portalApi.verifyResetOtp(resetIdentifier.trim(), otpInput.trim());
+      setResetStep(2);
+    } catch (err: any) {
+      setResetError(err?.message || 'Verification failed.');
+    } finally {
+      setResetBusy(false);
+    }
+  };
+
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setResetError(null);
+    if (newPassword.length < 8) {
+      setResetError('New password must be at least 8 characters long.');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setResetError('Passwords do not match.');
+      return;
+    }
+    setResetBusy(true);
+    try {
+      await portalApi.resetPassword(resetIdentifier.trim(), otpInput.trim(), newPassword);
+      setResetSuccess('Password reset complete. You can now sign in with your new password.');
+      setIdentifier(resetIdentifier.trim());
+      setPassword('');
+    } catch (err: any) {
+      setResetError(err?.message || 'Failed to reset password.');
+    } finally {
+      setResetBusy(false);
+    }
+  };
+
+  return (
+    <Box
+      sx={{
+        minHeight: '100vh',
+        display: 'flex',
+        bgcolor: '#f8fafc',
+      }}
+    >
+      <Grid container sx={{ minHeight: '100vh' }}>
+        {/* Left Split Section: XyraTech Branding & School Illustration */}
+        <Grid
+          item
+          xs={12}
+          md={6}
+          sx={{
+            bgcolor: '#0f172a',
+            color: '#ffffff',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            p: { xs: 3.5, sm: 5, md: 6 },
+            borderRight: { md: '1px solid #1e293b' },
+          }}
+        >
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+            <Box
+              sx={{
+                width: 40,
+                height: 40,
+                borderRadius: 2,
+                bgcolor: '#0284c7',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <SchoolIcon sx={{ color: '#ffffff', fontSize: 24 }} />
+            </Box>
+            <Box>
+              <Typography variant="subtitle1" fontWeight={700} lineHeight={1.2}>
+                XYRATECH SCHOOL ERP
+              </Typography>
+              <Typography variant="caption" sx={{ color: '#94a3b8' }}>
+                Connected Family & Student Portal
+              </Typography>
+            </Box>
+          </Box>
+
+          <Box sx={{ my: { xs: 4, md: 0 }, maxWidth: 480 }}>
+            <Chip
+              size="small"
+              label="Academic Year 2026–2027"
+              sx={{
+                bgcolor: 'rgba(2, 132, 199, 0.2)',
+                color: '#7dd3fc',
+                border: '1px solid rgba(56, 189, 248, 0.3)',
+                fontWeight: 600,
+                mb: 2.5,
+              }}
+            />
+
+            <Typography
+              variant="h4"
+              sx={{
+                fontWeight: 700,
+                fontSize: { xs: '1.75rem', md: '2.15rem' },
+                lineHeight: 1.25,
+                mb: 2,
+              }}
+            >
+              One unified portal for families and students.
+            </Typography>
+
+            <Typography variant="body1" sx={{ color: '#cbd5e1', lineHeight: 1.65, mb: 4 }}>
+              Track daily attendance, timetables, homework assignments, learning resources,
+              examination report cards, school notices, and fee receipts from a single secure
+              workspace.
+            </Typography>
+
+            {/* Clean Educational SVG Illustration */}
+            <Box
+              aria-hidden="true"
+              sx={{
+                p: 2.5,
+                borderRadius: 2.5,
+                bgcolor: '#1e293b',
+                border: '1px solid #334155',
+              }}
+            >
+              <svg
+                viewBox="0 0 420 150"
+                width="100%"
+                height="135"
+                role="img"
+                aria-label="XyraTech Education Illustration"
+              >
+                <rect x="8" y="12" width="180" height="126" rx="8" fill="#0f172a" stroke="#334155" />
+                <rect x="22" y="28" width="90" height="10" rx="4" fill="#0284c7" />
+                <rect x="22" y="48" width="145" height="8" rx="4" fill="#334155" />
+                <rect x="22" y="64" width="120" height="8" rx="4" fill="#334155" />
+                <rect x="22" y="90" width="66" height="30" rx="6" fill="#064e3b" stroke="#10b981" />
+                <rect x="98" y="90" width="66" height="30" rx="6" fill="#0c4a6e" stroke="#38bdf8" />
+
+                <rect x="206" y="12" width="206" height="58" rx="8" fill="#0f172a" stroke="#334155" />
+                <circle cx="234" cy="41" r="14" fill="#0284c7" opacity="0.25" />
+                <circle cx="234" cy="41" r="6" fill="#38bdf8" />
+                <rect x="260" y="29" width="120" height="9" rx="4" fill="#e2e8f0" />
+                <rect x="260" y="45" width="84" height="7" rx="3" fill="#64748b" />
+
+                <rect x="206" y="80" width="206" height="58" rx="8" fill="#0f172a" stroke="#334155" />
+                <circle cx="234" cy="109" r="14" fill="#10b981" opacity="0.25" />
+                <circle cx="234" cy="109" r="6" fill="#10b981" />
+                <rect x="260" y="97" width="132" height="9" rx="4" fill="#e2e8f0" />
+                <rect x="260" y="113" width="96" height="7" rx="3" fill="#64748b" />
+              </svg>
+            </Box>
+          </Box>
+
+          <Typography variant="caption" sx={{ color: '#94a3b8' }}>
+            Role-based access control automatically routes parents and students after sign-in.
+          </Typography>
+        </Grid>
+
+        {/* Right Split Section: Common Login Form */}
+        <Grid
+          item
+          xs={12}
+          md={6}
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            p: { xs: 2.5, sm: 4, md: 6 },
+          }}
+        >
+          <Paper
+            elevation={0}
+            sx={{
+              width: '100%',
+              maxWidth: 440,
+              p: { xs: 3, sm: 4 },
+              borderRadius: 2.5,
+              border: '1px solid #e2e8f0',
+              bgcolor: '#ffffff',
+            }}
+          >
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 3 }}>
+              <Box
+                sx={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: 2,
+                  bgcolor: '#e0f2fe',
+                  color: '#0284c7',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <SchoolIcon />
+              </Box>
+              <Box>
+                <Typography variant="subtitle1" fontWeight={700} color="#0f172a" lineHeight={1.2}>
+                  XyraTech Public Academy
+                </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  School Code: XYRA-BLR-01
+                </Typography>
+              </Box>
+            </Box>
+
+            <Typography variant="h5" fontWeight={700} color="#0f172a" gutterBottom>
+              Portal Sign In
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
+              Sign in with your registered mobile number, email address, or username.
+            </Typography>
+
+            {error && (
+              <Alert severity="error" sx={{ mb: 2 }}>
+                {error}
+              </Alert>
+            )}
+
+            <form onSubmit={handleSubmit} noValidate>
+              <TextField
+                fullWidth
+                label="Email, Mobile Number, or Username"
+                placeholder="e.g. parent@xyraschool.edu or STU2026001"
+                margin="normal"
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
+                autoComplete="username"
+                required
+              />
+
+              <TextField
+                fullWidth
+                label="Password"
+                type={showPassword ? 'text' : 'password'}
+                margin="normal"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="current-password"
+                required
+                InputProps={{
+                  endAdornment: (
+                    <InputAdornment position="end">
+                      <IconButton
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        onClick={() => setShowPassword((p) => !p)}
+                        edge="end"
+                        size="small"
+                      >
+                        {showPassword ? <VisibilityOff /> : <Visibility />}
+                      </IconButton>
+                    </InputAdornment>
+                  ),
+                }}
+              />
+
+              <Box
+                sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  mt: 1,
+                  mb: 2,
+                }}
+              >
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      size="small"
+                      checked={rememberMe}
+                      onChange={(e) => setRememberMe(e.target.checked)}
+                    />
+                  }
+                  label={<Typography variant="body2">Remember me</Typography>}
+                />
+
+                <Link
+                  component="button"
+                  type="button"
+                  variant="body2"
+                  onClick={openResetDialog}
+                  sx={{ fontWeight: 600, color: '#0284c7' }}
+                >
+                  Forgot password?
+                </Link>
+              </Box>
+
+              <Button
+                type="submit"
+                fullWidth
+                variant="contained"
+                size="large"
+                disabled={authLoading}
+                startIcon={authLoading ? undefined : <LockIcon />}
+                sx={{
+                  py: 1.25,
+                  bgcolor: '#0284c7',
+                  '&:hover': { bgcolor: '#0369a1' },
+                }}
+              >
+                {authLoading ? <CircularProgress size={24} color="inherit" /> : 'Sign In to Portal'}
+              </Button>
+            </form>
+
+            {/* Illustrative Demo Credentials Helper (autofills form without bypassing login) */}
+            <Divider sx={{ my: 2.5 }} />
+            <Box
+              sx={{
+                p: 1.5,
+                borderRadius: 1.5,
+                bgcolor: '#f8fafc',
+                border: '1px solid #e2e8f0',
+              }}
+            >
+              <Typography variant="caption" fontWeight={700} color="#475569" display="block" sx={{ mb: 1 }}>
+                DEVELOPMENT DEMO CREDENTIALS (CLICK TO FILL)
+              </Typography>
+              <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                <Chip
+                  size="small"
+                  clickable
+                  label="Parent: parent@xyraschool.edu"
+                  onClick={() => {
+                    setIdentifier('parent@xyraschool.edu');
+                    setPassword('Parent@2026');
+                    setError(null);
+                  }}
+                  sx={{ bgcolor: '#e0f2fe', color: '#0369a1', fontWeight: 600 }}
+                />
+                <Chip
+                  size="small"
+                  clickable
+                  label="Student: STU2026001"
+                  onClick={() => {
+                    setIdentifier('STU2026001');
+                    setPassword('Student@2026');
+                    setError(null);
+                  }}
+                  sx={{ bgcolor: '#d1fae5', color: '#065f46', fontWeight: 600 }}
+                />
+              </Box>
+            </Box>
+
+            {/* Support Information */}
+            <Box
+              sx={{
+                mt: 2.5,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 1,
+                color: '#64748b',
+              }}
+            >
+              <SupportIcon sx={{ fontSize: 18, color: '#0284c7' }} />
+              <Typography variant="caption">
+                Need access help? Contact School Helpdesk:{' '}
+                <strong>support@xyraschool.edu</strong> • <strong>+91 80 4120 8899</strong>
+              </Typography>
+            </Box>
+          </Paper>
+        </Grid>
+      </Grid>
+
+      {/* Forgot Password / Verification / Reset Dialog */}
+      <Dialog open={resetOpen} onClose={() => setResetOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle fontWeight={700}>Account Verification & Password Reset</DialogTitle>
+        <DialogContent dividers>
+          <Stepper activeStep={resetStep} alternativeLabel sx={{ mb: 3 }}>
+            <Step>
+              <StepLabel>Identify</StepLabel>
+            </Step>
+            <Step>
+              <StepLabel>Verify</StepLabel>
+            </Step>
+            <Step>
+              <StepLabel>Reset</StepLabel>
+            </Step>
+          </Stepper>
+
+          {resetError && (
+            <Alert severity="error" sx={{ mb: 2 }}>
+              {resetError}
+            </Alert>
+          )}
+          {resetSuccess && (
+            <Alert severity="success" icon={<VerifiedIcon />} sx={{ mb: 2 }}>
+              {resetSuccess}
+            </Alert>
+          )}
+
+          {resetStep === 0 && (
+            <form id="reset-step-0" onSubmit={handleRequestOtp}>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+                Enter your registered email, mobile number, or student username to receive a
+                6-digit verification code.
+              </Typography>
+              <TextField
+                fullWidth
+                size="small"
+                label="Email, Mobile, or Username"
+                value={resetIdentifier}
+                onChange={(e) => setResetIdentifier(e.target.value)}
+                required
+              />
+            </form>
+          )}
+
+          {resetStep === 1 && (
+            <form id="reset-step-1" onSubmit={handleVerifyOtp}>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+                Enter the 6-digit verification code sent to <strong>{maskedContact}</strong>.
+              </Typography>
+              {devOtpHint && (
+                <Alert severity="info" sx={{ mb: 1.5 }}>
+                  Development verification code: <strong>{devOtpHint}</strong>
+                </Alert>
+              )}
+              <TextField
+                fullWidth
+                size="small"
+                label="6-Digit Verification Code"
+                value={otpInput}
+                onChange={(e) => setOtpInput(e.target.value.trim())}
+                inputProps={{ maxLength: 6 }}
+                required
+              />
+            </form>
+          )}
+
+          {resetStep === 2 && !resetSuccess && (
+            <form id="reset-step-2" onSubmit={handleResetPassword}>
+              <TextField
+                fullWidth
+                size="small"
+                type="password"
+                label="New Password (min 8 chars)"
+                margin="dense"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                required
+              />
+              <TextField
+                fullWidth
+                size="small"
+                type="password"
+                label="Confirm New Password"
+                margin="dense"
+                value={confirmNewPassword}
+                onChange={(e) => setConfirmNewPassword(e.target.value)}
+                required
+              />
+            </form>
+          )}
+        </DialogContent>
+        <DialogActions sx={{ px: 2.5, py: 1.5 }}>
+          <Button onClick={() => setResetOpen(false)} color="inherit">
+            {resetSuccess ? 'Back to Sign In' : 'Cancel'}
+          </Button>
+          {resetStep === 0 && (
+            <Button
+              type="submit"
+              form="reset-step-0"
+              variant="contained"
+              disabled={resetBusy}
+              sx={{ bgcolor: '#0284c7' }}
+            >
+              Send Verification Code
+            </Button>
+          )}
+          {resetStep === 1 && (
+            <Button
+              type="submit"
+              form="reset-step-1"
+              variant="contained"
+              disabled={resetBusy}
+              sx={{ bgcolor: '#0284c7' }}
+            >
+              Verify Code
+            </Button>
+          )}
+          {resetStep === 2 && !resetSuccess && (
+            <Button
+              type="submit"
+              form="reset-step-2"
+              variant="contained"
+              disabled={resetBusy}
+              sx={{ bgcolor: '#0284c7' }}
+            >
+              Update Password
+            </Button>
+          )}
+        </DialogActions>
+      </Dialog>
+    </Box>
+  );
+};

@@ -2,11 +2,16 @@
   "name": "@xyratech/shared-types",
   "version": "1.0.0",
   "private": true,
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
-  "scripts": {
-    "build": "tsc",
-    "dev": "tsc --watch"
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./modules": "./src/modules/index.ts",
+    "./modules/portal": "./src/modules/portal/index.ts",
+    "./modules/staff": "./src/modules/staff/index.ts",
+    "./portal": "./src/portal.ts",
+    "./staff": "./src/staff.ts"
   },
   "devDependencies": {
     "typescript": "^5.7.3"
