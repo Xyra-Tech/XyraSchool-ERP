@@ -49,6 +49,8 @@ import { registerHrAndPayrollRoutes } from '../payroll/payrollRoutes';
 import { registerCentralTimetableRoutes } from '../timetable/timetableRoutes';
 import { registerCentralWorkflowRoutes } from '../workflow/workflowRoutes';
 import { registerAdmissionsAndStudent360Routes } from '../admissions/admissionsRoutes';
+import { registerFinanceAndCurriculumRoutes } from '../finance/financeRoutes';
+import { registerErpOperationsRoutes } from '../operations/erpOperationsRoutes';
 
 export interface StaffSessionRecord {
   token: string;
@@ -1519,4 +1521,10 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
 
   // Mount Admissions CRM & Student 360 Lifecycle routes
   registerAdmissionsAndStudent360Routes(app, store, requireStaffAuth);
+
+  // Mount Finance, Fee Structures, Verified Idempotent Webhooks & Curriculum Outcomes
+  registerFinanceAndCurriculumRoutes(app, requireStaffAuth);
+
+  // Mount Library, Inventory/Procurement, Facilities, Meals & Integration Adapters
+  registerErpOperationsRoutes(app, requireStaffAuth);
 }
