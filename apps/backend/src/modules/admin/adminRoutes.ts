@@ -387,14 +387,39 @@ export function registerAdminAndPrincipalOpsRoutes(
     '/api/v1/staff/admin/accounts',
     requireStaffAuth,
     requireAdminOrPrincipal('canManageAccounts'),
-    (req, res) => {
-      const list = buildManagedAccountsList(
-        store.staffAccounts,
-        store.accounts,
-        store.students,
-        req.staffUser!.schoolId
-      );
-      res.json({ success: true, data: list });
+    async (req, res) => {
+      const actor = req.staffUser!;
+      try {
+        const rows = await withSchoolDb(actor.schoolId, async (client) => {
+          const result = await client.query(
+            `select id::text, email::text, username, full_name, mobile, role, designation,
+                    department, employee_id, status, linked_student_codes
+             from school_users where school_id::text = $1 order by created_at desc`,
+            [actor.schoolId]
+          );
+          return result.rows;
+        });
+        const data = rows.map((u: any) => ({
+          id: u.id,
+          accountKind: u.role === 'PARENT' || u.role === 'STUDENT' ? u.role : 'STAFF',
+          identifier: u.username || u.email,
+          fullName: u.full_name,
+          email: u.email,
+          mobile: u.mobile || '',
+          username: u.username || '',
+          roleLabel: u.role,
+          departmentOrClass: ['PARENT', 'STUDENT'].includes(u.role)
+            ? `Linked: ${(u.linked_student_codes || []).join(', ')}`
+            : (u.designation || u.department || ''),
+          employeeIdOrStudentId: u.employee_id || (u.linked_student_codes || [])[0] || '',
+          status: u.status,
+          adminDesignation: u.designation || undefined,
+        }));
+        res.json({ success: true, data });
+      } catch (err) {
+        console.error('[adminRoutes] account directory read failed:', err instanceof Error ? err.message : 'DB error');
+        res.status(503).json({ success: false, message: 'Account directory is temporarily unavailable.' });
+      }
     }
   );
 
@@ -638,33 +663,39 @@ export function registerAdminAndPrincipalOpsRoutes(
     '/api/v1/staff/admin/accounts/:accountId/status',
     requireStaffAuth,
     requireAdminOrPrincipal('canManageAccounts', true),
-    (req, res) => {
+    async (req, res) => {
       const actor = req.staffUser!;
-      const target = store.staffAccounts.find(
-        (a) => a.user.id === req.params.accountId && a.user.schoolId === actor.schoolId
-      );
-      if (!target) {
-        res.status(404).json({ success: false, message: 'Staff account not found in this school' });
-        return;
-      }
-      if (target.user.id === actor.id) {
+      const nextStatus = req.body?.status === 'SUSPENDED' ? 'SUSPENDED' : 'ACTIVE';
+      if (String(req.params.accountId) === actor.id) {
         res.status(400).json({ success: false, message: 'Cannot suspend your own active session account.' });
         return;
       }
-      const nextStatus = req.body?.status === 'SUSPENDED' ? 'SUSPENDED' : 'ACTIVE';
-      const prev = target.user.accountStatus;
-      target.user.accountStatus = nextStatus;
-
-      recordAudit(store, actor, {
-        category: 'Authentication',
-        action: 'UPDATED_ACCOUNT_STATUS',
-        targetType: 'StaffAccount',
-        targetId: target.user.id,
-        previousValue: prev,
-        newValue: nextStatus,
-      });
-
-      res.json({ success: true, data: target.user });
+      try {
+        const updated = await withSchoolDb(actor.schoolId, async (client) => {
+          const result = await client.query(
+            `update school_users set status = $3, updated_at = now()
+             where id::text = $1 and school_id::text = $2
+             returning id::text, full_name, email::text, role, status`,
+            [String(req.params.accountId), actor.schoolId, nextStatus]
+          );
+          return result.rows[0];
+        });
+        if (!updated) {
+          res.status(404).json({ success: false, message: 'Account not found in this school.' });
+          return;
+        }
+        recordAudit(store, actor, {
+          category: 'Authentication',
+          action: 'UPDATED_ACCOUNT_STATUS',
+          targetType: 'SchoolUser',
+          targetId: updated.id,
+          newValue: nextStatus,
+        });
+        res.json({ success: true, data: updated });
+      } catch (err) {
+        console.error('[adminRoutes] account status update failed:', err instanceof Error ? err.message : 'DB error');
+        res.status(503).json({ success: false, message: 'Account status could not be updated.' });
+      }
     }
   );
 
@@ -1083,20 +1114,54 @@ export function registerAdminAndPrincipalOpsRoutes(
     '/api/v1/staff/admin/staff',
     requireStaffAuth,
     requireAdminOrPrincipal('canManageStaffRecords'),
-    (req, res) => {
+    async (req, res) => {
       const actor = req.staffUser!;
-      const staffList = store.staffAccounts
-        .filter((a) => a.user.schoolId === actor.schoolId)
-        .map((a) => a.user);
-      res.json({
-        success: true,
-        data: {
-          staff: staffList,
-          assignments: store.staffAssignments.filter((a) => a.schoolId === actor.schoolId),
-          subjects: store.teacherSubjects,
-          classSections: store.classSections.filter((c) => c.schoolId === actor.schoolId),
-        },
-      });
+      try {
+        const staffList = await withSchoolDb(actor.schoolId, async (client) => {
+          const result = await client.query(
+            `select id::text, email::text, full_name, mobile, username, role, designation,
+                    department, employee_id, status, permissions_json
+             from school_users
+             where school_id::text = $1 and role not in ('PARENT', 'STUDENT')
+             order by created_at desc`,
+            [actor.schoolId]
+          );
+          return result.rows.map((u: any) => ({
+            id: u.id,
+            employeeId: u.employee_id || `EMP-${u.id.slice(0, 6).toUpperCase()}`,
+            role: u.role,
+            designation: u.designation || u.role,
+            department: u.department || 'Administration',
+            fullName: u.full_name,
+            email: u.email,
+            mobile: u.mobile || '',
+            username: u.username || u.email.split('@')[0],
+            schoolId: actor.schoolId,
+            schoolName: actor.schoolName,
+            schoolCode: actor.schoolCode,
+            accountStatus: u.status,
+            assignedClassSections: [],
+            assignedSubjectCodes: [],
+            permissions: u.permissions_json || {},
+            preferences: {
+              emailNotifications: true, smsAlerts: true, attendanceReminders: true,
+              assignmentDeadlines: true, marksReminders: true, compactDensity: false,
+            },
+          }));
+        });
+        res.json({
+          success: true,
+          data: {
+            staff: staffList,
+            assignments: store.staffAssignments.filter((a) => a.schoolId === actor.schoolId),
+            subjects: store.teacherSubjects,
+            classSections: store.classSections.filter((c) => c.schoolId === actor.schoolId),
+          },
+        });
+      } catch (err) {
+        console.error('[adminRoutes] staff directory read failed:', err instanceof Error ? err.message : 'DB error');
+        res.status(503).json({ success: false, message: 'Staff directory is temporarily unavailable.' });
+      }
     }
   );
 
