@@ -2,6 +2,7 @@ import { Express, NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
 import { PortalStateStore } from '../../app';
 import { withSchoolDb } from '../../services/erpDb';
+import { requireFeatureEntitlement } from '../../services/entitlementService';
 import { recordDbAudit } from '../workflow/workflowService';
 
 const EnquiryCreateSchema = z.object({
@@ -78,7 +79,7 @@ export function registerAdmissionsAndStudent360Routes(
   };
 
   // List enquiries + pipeline analytics
-  app.get('/api/v1/staff/admissions/enquiries', requireStaffAuth, requireAdmissionsAccess, async (req, res) => {
+  app.get('/api/v1/staff/admissions/enquiries', requireStaffAuth, requireFeatureEntitlement('admissions.manage'), requireAdmissionsAccess, async (req, res) => {
     const actor = req.staffUser!;
     try {
       const data = await withSchoolDb(actor.schoolId, async (client) => {

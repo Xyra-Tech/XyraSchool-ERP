@@ -12,6 +12,7 @@ import {
   removeCachedSession,
   saveCachedSession,
 } from './services/sessionCache';
+import { getSchoolBrandingAndEntitlements } from './services/entitlementService';
 import {
   buildChildSummary,
   createInitialEvents,
@@ -527,6 +528,22 @@ export function createPortalApp(store: PortalStateStore = createPortalStateStore
   // Auth: Current Session
   app.get('/api/v1/portal/auth/me', requirePortalAuth, (req, res) => {
     res.json({ success: true, data: req.portalUser });
+  });
+
+  // Dynamic School Branding & Subscription Entitlements for Parent/Student Portal
+  app.get('/api/v1/portal/school-context', requirePortalAuth, async (req, res) => {
+    const bundle = await getSchoolBrandingAndEntitlements(req.portalUser!.schoolCode);
+    res.json({ success: true, data: bundle });
+  });
+
+  // Public safe branding preview for School Login / Parent Portal Login (?school=CODE)
+  app.get('/api/v1/public/school-branding/:schoolCode', async (req, res) => {
+    const bundle = await getSchoolBrandingAndEntitlements(String(req.params.schoolCode));
+    if (!bundle) {
+      res.status(404).json({ success: false, message: 'School branding not found' });
+      return;
+    }
+    res.json({ success: true, data: bundle.branding });
   });
 
   // Auth: Logout

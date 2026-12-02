@@ -51,6 +51,8 @@ import { registerCentralWorkflowRoutes } from '../workflow/workflowRoutes';
 import { registerAdmissionsAndStudent360Routes } from '../admissions/admissionsRoutes';
 import { registerFinanceAndCurriculumRoutes } from '../finance/financeRoutes';
 import { registerErpOperationsRoutes } from '../operations/erpOperationsRoutes';
+import { getSchoolBrandingAndEntitlements } from '../../services/entitlementService';
+import { ownerQuery } from '../platform/db';
 
 export interface StaffSessionRecord {
   token: string;
@@ -427,6 +429,41 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
 
   app.get('/api/v1/staff/auth/me', requireStaffAuth, (req, res) => {
     res.json({ success: true, data: req.staffUser });
+  });
+
+  // Dynamic School Branding & Subscription Entitlements for the authenticated staff member's tenant
+  app.get('/api/v1/staff/school-context', requireStaffAuth, async (req, res) => {
+    const bundle = await getSchoolBrandingAndEntitlements(req.staffUser!.schoolId);
+    res.json({ success: true, data: bundle });
+  });
+
+  app.patch('/api/v1/staff/school-profile', requireStaffAuth, async (req, res) => {
+    const actor = req.staffUser!;
+    if (actor.role !== 'PRINCIPAL' && !actor.permissions.canManageAccounts) {
+      res.status(403).json({ success: false, message: 'Only Principal or School Administrator can update school branding.' });
+      return;
+    }
+    const { displayName, logoUrl, primaryColor, secondaryColor, tagline, description, website, phone } = req.body || {};
+    try {
+      await ownerQuery(
+        `update schools
+         set display_name = coalesce($2, display_name),
+             logo_url = coalesce($3, logo_url),
+             primary_color = coalesce($4, primary_color),
+             secondary_color = coalesce($5, secondary_color),
+             tagline = coalesce($6, tagline),
+             description = coalesce($7, description),
+             website = coalesce($8, website),
+             phone = coalesce($9, phone),
+             updated_at = now()
+         where id::text = $1 or code = $1`,
+        [actor.schoolId, displayName || null, logoUrl || null, primaryColor || null, secondaryColor || null, tagline || null, description || null, website || null, phone || null]
+      );
+      const updated = await getSchoolBrandingAndEntitlements(actor.schoolId);
+      res.json({ success: true, data: updated });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || 'Failed to update school profile' });
+    }
   });
 
   app.post('/api/v1/staff/auth/logout', requireStaffAuth, async (req, res) => {

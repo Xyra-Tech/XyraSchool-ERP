@@ -2682,4 +2682,26 @@ export const staffApi = {
       throwApiError(err, 'Failed to convert applicant');
     }
   },
+
+  // --------------------------------------------------------------------------
+  // Dynamic School Branding & Subscription Entitlements
+  // --------------------------------------------------------------------------
+  async getSchoolContext() {
+    try {
+      const res = await http.get('/school-context');
+      return res.data.data;
+    } catch (err) {
+      if (isNetworkUnavailable(err)) return null;
+      throwApiError(err, 'Failed to load school context');
+    }
+  },
+
+  async updateSchoolProfile(payload: Record<string, unknown>) {
+    try {
+      const res = await http.patch('/school-profile', payload);
+      return res.data.data;
+    } catch (err) {
+      throwApiError(err, 'Failed to update school branding');
+    }
+  },
 };

@@ -175,8 +175,13 @@ export const PortalShell: React.FC = () => {
     signOut,
     toast,
     closeToast,
+    schoolContext,
   } = usePortal();
   const { t } = useLanguage();
+
+  const brandName = schoolContext?.branding?.displayName || user?.schoolName || 'School Portal';
+  const brandLogo = schoolContext?.branding?.logoUrl || null;
+  const brandColor = schoolContext?.branding?.primaryColor || '#0284c7';
 
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [desktopCollapsed, setDesktopCollapsed] = useState(false);
@@ -252,20 +257,25 @@ export const PortalShell: React.FC = () => {
               width: 34,
               height: 34,
               borderRadius: 2,
-              bgcolor: '#0284c7',
+              bgcolor: brandLogo ? 'transparent' : brandColor,
               color: '#ffffff',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               flexShrink: 0,
+              overflow: 'hidden',
             }}
           >
-            <SchoolIcon sx={{ fontSize: 20 }} />
+            {brandLogo ? (
+              <img src={brandLogo} alt={brandName} style={{ width: 34, height: 34, objectFit: 'contain' }} />
+            ) : (
+              <SchoolIcon sx={{ fontSize: 20 }} />
+            )}
           </Box>
           {!collapsed && (
-            <Box>
-              <Typography variant="subtitle2" fontWeight={700} color="#0f172a" lineHeight={1.15}>
-                XyraTech Portal
+            <Box sx={{ minWidth: 0 }}>
+              <Typography variant="subtitle2" fontWeight={700} color="#0f172a" lineHeight={1.15} noWrap>
+                {brandName}
               </Typography>
               <Typography variant="caption" color="#64748b">
                 {isParent ? t('Parent Workspace') : t('Student Workspace')}
@@ -585,6 +595,11 @@ export const PortalShell: React.FC = () => {
           outline: 'none',
         }}
       >
+        {schoolContext?.warning && (
+          <Alert severity="warning" sx={{ mb: 2 }}>
+            {schoolContext.warning}
+          </Alert>
+        )}
         <React.Suspense
           fallback={
             <Box sx={{ display: 'grid', placeItems: 'center', py: 12 }}>

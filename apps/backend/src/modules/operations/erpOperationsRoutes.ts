@@ -1,6 +1,7 @@
 import { Express, NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
 import { withSchoolDb } from '../../services/erpDb';
+import { requireFeatureEntitlement } from '../../services/entitlementService';
 import { recordDbAudit, submitWorkflowInstance } from '../workflow/workflowService';
 
 const BookSchema = z.object({
@@ -61,7 +62,7 @@ export function registerErpOperationsRoutes(
   requireStaffAuth: (req: Request, res: Response, next: NextFunction) => void
 ) {
   // Library: Catalogue & Circulation
-  app.get('/api/v1/staff/library/books', requireStaffAuth, async (req, res) => {
+  app.get('/api/v1/staff/library/books', requireStaffAuth, requireFeatureEntitlement('library.manage'), async (req, res) => {
     const actor = req.staffUser!;
     try {
       const data = await withSchoolDb(actor.schoolId, async (client) => {
@@ -143,7 +144,7 @@ export function registerErpOperationsRoutes(
   });
 
   // Inventory & Workflow-Gated Purchase Requests
-  app.get('/api/v1/staff/inventory', requireStaffAuth, async (req, res) => {
+  app.get('/api/v1/staff/inventory', requireStaffAuth, requireFeatureEntitlement('inventory.manage'), async (req, res) => {
     const actor = req.staffUser!;
     try {
       const data = await withSchoolDb(actor.schoolId, async (client) => {
@@ -214,7 +215,7 @@ export function registerErpOperationsRoutes(
   });
 
   // Facilities & Maintenance
-  app.get('/api/v1/staff/facilities/maintenance', requireStaffAuth, async (req, res) => {
+  app.get('/api/v1/staff/facilities/maintenance', requireStaffAuth, requireFeatureEntitlement('facilities.manage'), async (req, res) => {
     const actor = req.staffUser!;
     try {
       const rows = await withSchoolDb(actor.schoolId, async (client) => {
@@ -254,7 +255,7 @@ export function registerErpOperationsRoutes(
   });
 
   // Food & Meal Plans
-  app.get('/api/v1/staff/meals/plans', requireStaffAuth, async (req, res) => {
+  app.get('/api/v1/staff/meals/plans', requireStaffAuth, requireFeatureEntitlement('meals.manage'), async (req, res) => {
     const actor = req.staffUser!;
     try {
       const rows = await withSchoolDb(actor.schoolId, async (client) => {

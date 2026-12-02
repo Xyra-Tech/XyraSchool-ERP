@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { Express, NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
 import { withSchoolDb } from '../../services/erpDb';
+import { requireFeatureEntitlement } from '../../services/entitlementService';
 import { recordDbAudit, submitWorkflowInstance } from '../workflow/workflowService';
 
 const FeeStructureSchema = z.object({
@@ -67,7 +68,7 @@ export function registerFinanceAndCurriculumRoutes(
   };
 
   // Finance overview, daily cashbook & reconciliation
-  app.get('/api/v1/staff/finance/overview', requireStaffAuth, requireFinanceAccess, async (req, res) => {
+  app.get('/api/v1/staff/finance/overview', requireStaffAuth, requireFeatureEntitlement('finance.fees'), requireFinanceAccess, async (req, res) => {
     const actor = req.staffUser!;
     try {
       const data = await withSchoolDb(actor.schoolId, async (client) => {

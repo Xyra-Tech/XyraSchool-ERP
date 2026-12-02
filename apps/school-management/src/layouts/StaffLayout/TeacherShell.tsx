@@ -401,8 +401,14 @@ export const TeacherShell: React.FC<{
     markAllNotificationsRead,
     toast,
     closeToast,
+    schoolContext,
+    hasFeature,
   } = useStaff();
   const { t } = useLanguage();
+
+  const brandName = schoolContext?.branding?.displayName || user?.schoolName || 'School Portal';
+  const brandLogo = schoolContext?.branding?.logoUrl || null;
+  const brandColor = schoolContext?.branding?.primaryColor || null;
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -499,22 +505,27 @@ export const TeacherShell: React.FC<{
                 width: 34,
                 height: 34,
                 borderRadius: 2,
-                bgcolor: accentColor,
+                bgcolor: brandLogo ? 'transparent' : (brandColor || accentColor),
                 color: '#ffffff',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 flexShrink: 0,
+                overflow: 'hidden',
               }}
             >
-              <SchoolIcon sx={{ fontSize: 19 }} />
+              {brandLogo ? (
+                <img src={brandLogo} alt={brandName} style={{ width: 34, height: 34, objectFit: 'contain' }} />
+              ) : (
+                <SchoolIcon sx={{ fontSize: 19 }} />
+              )}
             </Box>
             {!isCompact && (
               <Box sx={{ minWidth: 0 }}>
                 <Typography variant="subtitle2" fontWeight={700} noWrap>
-                  XyraTech ERP
+                  {brandName}
                 </Typography>
-                <Typography variant="caption" color={accentColor} fontWeight={700} display="block" noWrap>
+                <Typography variant="caption" color={brandColor || accentColor} fontWeight={700} display="block" noWrap>
                   {isPrincipal
                     ? t('Principal Leadership')
                     : isAdmin
@@ -612,6 +623,13 @@ export const TeacherShell: React.FC<{
             </Box>
           ))}
         </Box>
+        {!isCompact && (
+          <Box sx={{ px: 2, py: 1.25, borderTop: '1px solid #f1f5f9', textAlign: 'center' }}>
+            <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.68rem' }}>
+              {schoolContext?.branding?.platformAttribution || 'Powered by XyraTech School ERP'}
+            </Typography>
+          </Box>
+        )}
       </Box>
     );
   };
@@ -777,6 +795,11 @@ export const TeacherShell: React.FC<{
           tabIndex={-1}
           sx={{ flex: 1, p: { xs: 2, sm: 3 }, maxWidth: 1440, width: '100%', mx: 'auto', outline: 'none' }}
         >
+          {schoolContext?.warning && (
+            <Alert severity="warning" sx={{ mb: 2 }}>
+              {schoolContext.warning}
+            </Alert>
+          )}
           <React.Suspense
             fallback={
               <Box sx={{ display: 'grid', placeItems: 'center', py: 12 }}>
