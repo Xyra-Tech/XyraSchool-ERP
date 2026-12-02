@@ -3,7 +3,7 @@ import request from 'supertest';
 import { createPortalApp } from '../src/app';
 import { createPlatformApp } from '../src/modules/platform/app';
 import { ownerQuery } from '../src/modules/platform/db';
-import { hashPassword } from '../src/modules/platform/security';
+import { hashPassword, verifyPassword } from '../src/modules/platform/security';
 
 describe('Phase 0 & Phase 1: Auth Integration, Tenant Isolation & Central Workflow Engine', () => {
   const app = createPortalApp();
@@ -43,6 +43,55 @@ describe('Phase 0 & Phase 1: Auth Integration, Tenant Isolation & Central Workfl
       expect(loginRes.status).toBe(200);
       expect(loginRes.body.data.user.schoolId).toBe(schoolId);
       const token = loginRes.body.data.token as string;
+
+      // 1b. School-managed staff accounts are written to school_users and can log in after restart.
+      const teacherEmail = `teacher.${Date.now()}@testschool.edu`;
+      const teacherUsername = `teacher${Date.now()}`;
+      const teacherPassword = 'TeacherSecure@2026!';
+      const createTeacher = await request(app)
+        .post('/api/v1/staff/admin/accounts')
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          accountKind: 'STAFF',
+          fullName: 'Persistent Test Teacher',
+          email: teacherEmail,
+          mobile: '9876543211',
+          username: teacherUsername,
+          password: teacherPassword,
+          staffRole: 'TEACHER',
+          department: 'Science',
+        });
+      expect(createTeacher.status).toBe(201);
+      expect(createTeacher.body.data.persisted).toBe(true);
+      const teacherId = createTeacher.body.data.account.id as string;
+      const persistedTeacher = await ownerQuery<{ password_hash: string; status: string }>(
+        `select password_hash, status from school_users where id = $1 and school_id = $2`,
+        [teacherId, schoolId]
+      );
+      expect(persistedTeacher.rows[0]?.status).toBe('ACTIVE');
+      expect(verifyPassword(teacherPassword, persistedTeacher.rows[0]?.password_hash || '')).toBe(true);
+
+      const listedAccounts = await request(app)
+        .get('/api/v1/staff/admin/accounts')
+        .set('Authorization', `Bearer ${token}`);
+      expect(listedAccounts.status).toBe(200);
+      expect(listedAccounts.body.data.some((a: any) => a.id === teacherId)).toBe(true);
+
+      const teacherLogin = await request(app)
+        .post('/api/v1/staff/auth/login')
+        .send({ identifier: teacherUsername, password: teacherPassword, rememberMe: false });
+      expect(teacherLogin.status).toBe(200);
+      const teacherSession = teacherLogin.body.data.token as string;
+
+      const resetTeacherPassword = await request(app)
+        .post(`/api/v1/staff/admin/accounts/${teacherId}/reset-password`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ newPassword: 'TeacherReset@2026!' });
+      expect(resetTeacherPassword.status).toBe(200);
+      const revokedTeacherSession = await request(app)
+        .get('/api/v1/staff/workflow/my-work')
+        .set('Authorization', `Bearer ${teacherSession}`);
+      expect(revokedTeacherSession.status).toBe(401);
 
       // 2. School admin cannot access Super Admin platform APIs (#8)
       const platRes = await request(platformApp)

@@ -41,6 +41,7 @@ import { recordAudit } from '../hod/hodRoutes';
 import { withSchoolDb } from '../../services/erpDb';
 import { ownerQuery } from '../platform/db';
 import { recordDbAudit } from '../workflow/workflowService';
+import { hashPassword } from '../platform/security';
 
 // Keep the parent-facing fee breakdown and instalment schedule in sync whenever the
 // ledger totals change, otherwise the portal shows contradictory pending amounts.
@@ -101,7 +102,7 @@ const CreateManagedAccountSchema = z.object({
   email: z.string().email(),
   mobile: z.string().min(7).max(20),
   username: z.string().min(3).max(60),
-  password: z.string().min(8).default('XyraPass@2026'),
+  password: z.string().min(12, 'Set a temporary password with at least 12 characters.'),
   // Staff specific fields
   staffRole: z.enum(['PRINCIPAL', 'HOD', 'TEACHER', 'ADMINISTRATIVE_STAFF', 'OTHER_STAFF']).optional(),
   employeeId: z.string().optional(),
@@ -386,14 +387,39 @@ export function registerAdminAndPrincipalOpsRoutes(
     '/api/v1/staff/admin/accounts',
     requireStaffAuth,
     requireAdminOrPrincipal('canManageAccounts'),
-    (req, res) => {
-      const list = buildManagedAccountsList(
-        store.staffAccounts,
-        store.accounts,
-        store.students,
-        req.staffUser!.schoolId
-      );
-      res.json({ success: true, data: list });
+    async (req, res) => {
+      const actor = req.staffUser!;
+      try {
+        const rows = await withSchoolDb(actor.schoolId, async (client) => {
+          const result = await client.query(
+            `select id::text, email::text, username, full_name, mobile, role, designation,
+                    department, employee_id, status, linked_student_codes
+             from school_users where school_id::text = $1 order by created_at desc`,
+            [actor.schoolId]
+          );
+          return result.rows;
+        });
+        const data = rows.map((u: any) => ({
+          id: u.id,
+          accountKind: u.role === 'PARENT' || u.role === 'STUDENT' ? u.role : 'STAFF',
+          identifier: u.username || u.email,
+          fullName: u.full_name,
+          email: u.email,
+          mobile: u.mobile || '',
+          username: u.username || '',
+          roleLabel: u.role,
+          departmentOrClass: ['PARENT', 'STUDENT'].includes(u.role)
+            ? `Linked: ${(u.linked_student_codes || []).join(', ')}`
+            : (u.designation || u.department || ''),
+          employeeIdOrStudentId: u.employee_id || (u.linked_student_codes || [])[0] || '',
+          status: u.status,
+          adminDesignation: u.designation || undefined,
+        }));
+        res.json({ success: true, data });
+      } catch (err) {
+        console.error('[adminRoutes] account directory read failed:', err instanceof Error ? err.message : 'DB error');
+        res.status(503).json({ success: false, message: 'Account directory is temporarily unavailable.' });
+      }
     }
   );
 
@@ -401,7 +427,7 @@ export function registerAdminAndPrincipalOpsRoutes(
     '/api/v1/staff/admin/accounts',
     requireStaffAuth,
     requireAdminOrPrincipal('canManageAccounts', true),
-    (req, res) => {
+    async (req, res) => {
       const actor = req.staffUser!;
       const parsed = CreateManagedAccountSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -411,161 +437,225 @@ export function registerAdminAndPrincipalOpsRoutes(
         });
         return;
       }
+
       const d = parsed.data;
-      const emailLower = d.email.trim().toLowerCase();
-      const usernameLower = d.username.trim().toLowerCase();
+      const email = d.email.trim().toLowerCase();
+      const username = d.username.trim().toLowerCase();
+      const linkedIds = Array.from(new Set((d.linkedStudentIds || []).map((id) => id.trim()).filter(Boolean)));
 
-      const dupStaff = store.staffAccounts.find(
-        (a) =>
-          a.user.email.toLowerCase() === emailLower ||
-          a.user.username.toLowerCase() === usernameLower
-      );
-      const dupPortal = store.accounts.find(
-        (p) =>
-          p.user.email.toLowerCase() === emailLower ||
-          p.user.username.toLowerCase() === usernameLower
-      );
-      if (dupStaff || dupPortal) {
-        res.status(409).json({
-          success: false,
-          message: 'An account with this email or username already exists.',
+      try {
+        const created = await withSchoolDb(actor.schoolId, async (client) => {
+          const duplicate = await client.query(
+            `select id from school_users
+             where school_id::text = $1
+               and (lower(email::text) = $2 or lower(coalesce(username, '')) = $3)
+             limit 1`,
+            [actor.schoolId, email, username]
+          );
+          if (duplicate.rows[0]) {
+            return { conflict: true as const };
+          }
+
+          if (d.accountKind !== 'STAFF') {
+            if (linkedIds.length === 0) {
+              return { invalidLinks: true as const };
+            }
+            const linked = await client.query(
+              `select student_code from erp_students
+               where school_id = $1 and student_code = any($2::text[])`,
+              [actor.schoolId, linkedIds]
+            );
+            if (linked.rows.length !== linkedIds.length) {
+              return { invalidLinks: true as const };
+            }
+          }
+
+          const staffRole: StaffTopRole = d.staffRole || 'TEACHER';
+          const permissions = d.accountKind === 'STAFF'
+            ? {
+                ...buildDefaultPermissionsForRole(staffRole, {
+                  adminDesignation: d.adminDesignation,
+                  adminModules: d.adminModules,
+                }),
+                ...(staffRole === 'OTHER_STAFF'
+                  ? {
+                      otherStaffCategory: (d.otherStaffCategory || 'Other Support Staff') as OtherStaffCategory,
+                      canAccessDutyStudentRoster: Boolean(d.canAccessDutyStudentRoster),
+                    }
+                  : {}),
+              }
+            : {};
+
+          const role = d.accountKind === 'STAFF' ? staffRole : d.accountKind;
+          const designation = d.accountKind === 'STAFF'
+            ? (d.designation || d.adminDesignation || staffRole.replace(/_/g, ' '))
+            : (d.relationship || (d.accountKind === 'PARENT' ? 'Parent / Guardian' : 'Student'));
+          const employeeId = d.accountKind === 'STAFF'
+            ? (d.employeeId?.trim() || `EMP-${staffRole.slice(0, 3)}-${Date.now().toString().slice(-6)}`)
+            : (d.accountKind === 'STUDENT' ? linkedIds[0] : null);
+
+          const inserted = await client.query(
+            `insert into school_users
+               (school_id, email, username, password_hash, full_name, mobile, role,
+                designation, department, is_school_admin, status, employee_id,
+                permissions_json, linked_student_codes)
+             values ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, false, 'ACTIVE', $10, $11::jsonb, $12::text[])
+             returning id::text`,
+            [
+              actor.schoolId,
+              email,
+              username,
+              hashPassword(d.password),
+              d.fullName.trim(),
+              d.mobile.trim(),
+              role,
+              designation,
+              d.department?.trim() || (d.accountKind === 'STAFF' ? 'General Administration' : null),
+              employeeId,
+              JSON.stringify(permissions),
+              linkedIds,
+            ]
+          );
+
+          await recordDbAudit(client, actor, {
+            category: 'Authentication',
+            action: `CREATED_${d.accountKind}_ACCOUNT`,
+            targetType: 'SchoolUser',
+            targetId: inserted.rows[0].id,
+            newValue: `${email} / role:${role}`,
+          });
+
+          return { id: inserted.rows[0].id as string, role, designation, employeeId, permissions };
         });
-        return;
-      }
 
-      if (d.accountKind === 'STAFF') {
-        const staffRole: StaffTopRole = d.staffRole || 'TEACHER';
-        const requiresPrincipalApproval =
-          store.approvalConfig.requirePrincipalApprovalForSensitiveAccount &&
-          staffRole === 'PRINCIPAL';
-
-        const empId =
-          d.employeeId?.trim() ||
-          `EMP-${staffRole.slice(0, 3)}-${Math.floor(300 + Math.random() * 699)}`;
-        const staffId = `STF-${Date.now()}-${Math.floor(Math.random() * 100)}`;
-
-        const newUser: StaffUser = {
-          id: staffId,
-          employeeId: empId,
-          role: staffRole,
-          teacherType: staffRole === 'TEACHER' ? 'SUBJECT_TEACHER' : undefined,
-          designation: d.designation || d.adminDesignation || staffRole.replace(/_/g, ' '),
-          department: d.department || 'General Administration',
-          qualification: 'Verified Staff Credentials',
-          joiningDate: '2026-11-28',
-          employmentStatus: 'Active',
-          accountStatus: requiresPrincipalApproval ? 'SUSPENDED' : 'ACTIVE',
-          fullName: d.fullName,
-          email: d.email,
-          mobile: d.mobile,
-          username: d.username,
-          schoolId: actor.schoolId,
-          schoolName: actor.schoolName,
-          schoolCode: actor.schoolCode,
-          academicYearId: actor.academicYearId,
-          academicYear: actor.academicYear,
-          assignedClassSections: [],
-          assignedSubjectCodes: [],
-          permissions: {
-            ...buildDefaultPermissionsForRole(staffRole, {
-              adminDesignation: d.adminDesignation,
-              adminModules: d.adminModules,
-            }),
-            ...(staffRole === 'OTHER_STAFF'
-              ? {
-                  otherStaffCategory: (d.otherStaffCategory || 'Other Support Staff') as OtherStaffCategory,
-                  canAccessDutyStudentRoster: Boolean(d.canAccessDutyStudentRoster),
-                }
-              : {}),
-          },
-          preferences: {
-            emailNotifications: true,
-            smsAlerts: false,
-            attendanceReminders: staffRole === 'TEACHER' || staffRole === 'HOD',
-            assignmentDeadlines: staffRole === 'TEACHER',
-            marksReminders: staffRole === 'TEACHER',
-            compactDensity: false,
-          },
-        };
-
-        const accountEntry: InternalStaffAccount = {
-          user: newUser,
-          password: d.password,
-        };
-        store.staffAccounts.unshift(accountEntry);
-
-        let governanceRequest: GovernanceApprovalRequest | undefined;
-        if (requiresPrincipalApproval) {
-          governanceRequest = {
-            id: `gov-${Date.now()}`,
-            schoolId: actor.schoolId,
-            requestType: 'SENSITIVE_ACCOUNT',
-            title: `Activate Sensitive Account: ${newUser.fullName} (${newUser.role})`,
-            description: `Created by ${actor.fullName}. Pending Principal sign-off per School Security Policy before activation.`,
-            requestedByEmployeeId: actor.employeeId,
-            requestedByName: actor.fullName,
-            requestedAt: new Date().toISOString(),
-            status: 'Pending',
-            payload: { staffAccountId: newUser.id, role: newUser.role },
-          };
-          store.governanceApprovals.unshift(governanceRequest);
+        if ('conflict' in created) {
+          res.status(409).json({
+            success: false,
+            message: 'An account with this email or username already exists in this school.',
+          });
+          return;
+        }
+        if ('invalidLinks' in created) {
+          res.status(422).json({
+            success: false,
+            message: 'Select at least one valid student record from this school before creating a portal account.',
+          });
+          return;
         }
 
-        recordAudit(store, actor, {
-          category: 'Authentication',
-          action: requiresPrincipalApproval
-            ? 'CREATED_STAFF_ACCOUNT_PENDING_APPROVAL'
-            : 'CREATED_STAFF_ACCOUNT',
-          targetType: 'StaffAccount',
-          targetId: `${newUser.id} (${newUser.role})`,
-          newValue: `${newUser.email} / emp:${newUser.employeeId} / status:${newUser.accountStatus}`,
-        });
+        if (d.accountKind === 'STAFF') {
+          const staffRole = created.role as StaffTopRole;
+          const requiresPrincipalApproval =
+            store.approvalConfig.requirePrincipalApprovalForSensitiveAccount &&
+            staffRole === 'PRINCIPAL';
+          const newUser: StaffUser = {
+            id: created.id,
+            employeeId: created.employeeId || `EMP-${created.id.slice(0, 6).toUpperCase()}`,
+            role: staffRole,
+            teacherType: staffRole === 'TEACHER' ? 'SUBJECT_TEACHER' : undefined,
+            designation: created.designation,
+            department: d.department || 'General Administration',
+            qualification: '',
+            joiningDate: new Date().toISOString().slice(0, 10),
+            employmentStatus: 'Active',
+            accountStatus: requiresPrincipalApproval ? 'SUSPENDED' : 'ACTIVE',
+            fullName: d.fullName.trim(),
+            email,
+            mobile: d.mobile.trim(),
+            username,
+            schoolId: actor.schoolId,
+            schoolName: actor.schoolName,
+            schoolCode: actor.schoolCode,
+            academicYearId: actor.academicYearId,
+            academicYear: actor.academicYear,
+            assignedClassSections: [],
+            assignedSubjectCodes: [],
+            permissions: created.permissions as TeacherPermissions,
+            preferences: {
+              emailNotifications: true,
+              smsAlerts: false,
+              attendanceReminders: staffRole === 'TEACHER' || staffRole === 'HOD',
+              assignmentDeadlines: staffRole === 'TEACHER',
+              marksReminders: staffRole === 'TEACHER',
+              compactDensity: false,
+            },
+          };
 
-        res.status(201).json({
-          success: true,
-          data: {
-            account: newUser,
-            pendingApproval: Boolean(requiresPrincipalApproval),
-            governanceRequest,
-          },
-        });
-        return;
-      }
+          // The database row is authoritative. Reflect it in the legacy in-process
+          // directory only for older dashboard widgets that have not migrated yet.
+          store.staffAccounts = store.staffAccounts.filter((a) => a.user.id !== newUser.id);
+          store.staffAccounts.unshift({ user: newUser, password: '' });
 
-      // STUDENT or PARENT portal login account
-      const linkedIds = (d.linkedStudentIds || []).filter((id) => Boolean(store.students[id]));
-      const portalAcc: InternalPortalAccount = {
-        password: d.password,
-        user: {
-          id: `${d.accountKind.slice(0, 3)}-${Date.now()}`,
+          let governanceRequest: GovernanceApprovalRequest | undefined;
+          if (requiresPrincipalApproval) {
+            governanceRequest = {
+              id: `gov-${Date.now()}`,
+              schoolId: actor.schoolId,
+              requestType: 'SENSITIVE_ACCOUNT',
+              title: `Activate Sensitive Account: ${newUser.fullName} (${newUser.role})`,
+              description: `Created by ${actor.fullName}. Pending Principal sign-off per School Security Policy before activation.`,
+              requestedByEmployeeId: actor.employeeId,
+              requestedByName: actor.fullName,
+              requestedAt: new Date().toISOString(),
+              status: 'Pending',
+              payload: { staffAccountId: newUser.id, role: newUser.role },
+            };
+            store.governanceApprovals.unshift(governanceRequest);
+            await withSchoolDb(actor.schoolId, async (client) => {
+              await client.query(
+                `update school_users set status = 'SUSPENDED', updated_at = now()
+                 where id::text = $1 and school_id::text = $2`,
+                [newUser.id, actor.schoolId]
+              );
+            });
+          }
+
+          res.status(201).json({
+            success: true,
+            data: {
+              account: newUser,
+              pendingApproval: Boolean(requiresPrincipalApproval),
+              governanceRequest,
+              persisted: true,
+            },
+          });
+          return;
+        }
+
+        const portalUser = {
+          id: created.id,
           role: d.accountKind,
-          fullName: d.fullName,
-          email: d.email,
-          mobile: d.mobile,
-          username: d.username,
-          linkedStudentIds: linkedIds.length > 0 ? linkedIds : ['STU2026001'],
+          fullName: d.fullName.trim(),
+          email,
+          mobile: d.mobile.trim(),
+          username,
+          linkedStudentIds: linkedIds,
           relationship: d.relationship || (d.accountKind === 'PARENT' ? 'Guardian' : 'Student'),
+          schoolId: actor.schoolId,
           schoolName: actor.schoolName,
           schoolCode: actor.schoolCode,
           preferences: {
             emailNotifications: true,
             smsAlerts: true,
             assignmentReminders: true,
-            feeReminders: true,
+            feeReminders: d.accountKind === 'PARENT',
           },
-        },
-      };
-      store.accounts.unshift(portalAcc);
+        };
+        store.accounts = store.accounts.filter((a) => a.user.id !== portalUser.id);
+        store.accounts.unshift({ user: portalUser as any, password: '' });
 
-      recordAudit(store, actor, {
-        category: 'Authentication',
-        action: `CREATED_${d.accountKind}_PORTAL_ACCOUNT`,
-        targetType: 'PortalAccount',
-        targetId: portalAcc.user.id,
-        newValue: `${portalAcc.user.email} -> [${portalAcc.user.linkedStudentIds.join(', ')}]`,
-      });
-
-      res.status(201).json({ success: true, data: { account: portalAcc.user } });
+        res.status(201).json({
+          success: true,
+          data: { account: portalUser, persisted: true },
+        });
+      } catch (err) {
+        console.error('[adminRoutes] persistent account creation failed:', err instanceof Error ? err.message : 'DB error');
+        res.status(503).json({
+          success: false,
+          code: 'ACCOUNT_PROVISIONING_FAILED',
+          message: 'The account could not be saved. No in-memory account was created; please retry.',
+        });
+      }
     }
   );
 
@@ -573,33 +663,39 @@ export function registerAdminAndPrincipalOpsRoutes(
     '/api/v1/staff/admin/accounts/:accountId/status',
     requireStaffAuth,
     requireAdminOrPrincipal('canManageAccounts', true),
-    (req, res) => {
+    async (req, res) => {
       const actor = req.staffUser!;
-      const target = store.staffAccounts.find(
-        (a) => a.user.id === req.params.accountId && a.user.schoolId === actor.schoolId
-      );
-      if (!target) {
-        res.status(404).json({ success: false, message: 'Staff account not found in this school' });
-        return;
-      }
-      if (target.user.id === actor.id) {
+      const nextStatus = req.body?.status === 'SUSPENDED' ? 'SUSPENDED' : 'ACTIVE';
+      if (String(req.params.accountId) === actor.id) {
         res.status(400).json({ success: false, message: 'Cannot suspend your own active session account.' });
         return;
       }
-      const nextStatus = req.body?.status === 'SUSPENDED' ? 'SUSPENDED' : 'ACTIVE';
-      const prev = target.user.accountStatus;
-      target.user.accountStatus = nextStatus;
-
-      recordAudit(store, actor, {
-        category: 'Authentication',
-        action: 'UPDATED_ACCOUNT_STATUS',
-        targetType: 'StaffAccount',
-        targetId: target.user.id,
-        previousValue: prev,
-        newValue: nextStatus,
-      });
-
-      res.json({ success: true, data: target.user });
+      try {
+        const updated = await withSchoolDb(actor.schoolId, async (client) => {
+          const result = await client.query(
+            `update school_users set status = $3, updated_at = now()
+             where id::text = $1 and school_id::text = $2
+             returning id::text, full_name, email::text, role, status`,
+            [String(req.params.accountId), actor.schoolId, nextStatus]
+          );
+          return result.rows[0];
+        });
+        if (!updated) {
+          res.status(404).json({ success: false, message: 'Account not found in this school.' });
+          return;
+        }
+        recordAudit(store, actor, {
+          category: 'Authentication',
+          action: 'UPDATED_ACCOUNT_STATUS',
+          targetType: 'SchoolUser',
+          targetId: updated.id,
+          newValue: nextStatus,
+        });
+        res.json({ success: true, data: updated });
+      } catch (err) {
+        console.error('[adminRoutes] account status update failed:', err instanceof Error ? err.message : 'DB error');
+        res.status(503).json({ success: false, message: 'Account status could not be updated.' });
+      }
     }
   );
 
@@ -607,43 +703,50 @@ export function registerAdminAndPrincipalOpsRoutes(
     '/api/v1/staff/admin/accounts/:accountId/reset-password',
     requireStaffAuth,
     requireAdminOrPrincipal('canResetPasswords', true),
-    (req, res) => {
+    async (req, res) => {
       const actor = req.staffUser!;
-      const newPassword = String(req.body?.newPassword || 'XyraReset@2026');
-      if (newPassword.length < 8) {
-        res.status(422).json({ success: false, message: 'New password must be at least 8 characters' });
+      const newPassword = String(req.body?.newPassword || '');
+      if (newPassword.length < 12) {
+        res.status(422).json({ success: false, message: 'New password must be at least 12 characters.' });
         return;
       }
-
-      const staffAcc = store.staffAccounts.find(
-        (a) => a.user.id === req.params.accountId && a.user.schoolId === actor.schoolId
-      );
-      if (staffAcc) {
-        staffAcc.password = newPassword;
-        recordAudit(store, actor, {
-          category: 'Authentication',
-          action: 'ADMIN_RESET_PASSWORD',
-          targetType: 'StaffAccount',
-          targetId: staffAcc.user.id,
+      if (String(req.params.accountId) === actor.id) {
+        res.status(400).json({ success: false, message: 'Use the secure self-service password change flow for your own account.' });
+        return;
+      }
+      try {
+        const updated = await withSchoolDb(actor.schoolId, async (client) => {
+          const result = await client.query(
+            `update school_users set password_hash = $3, updated_at = now()
+             where id::text = $1 and school_id::text = $2
+             returning id::text, full_name`,
+            [String(req.params.accountId), actor.schoolId, hashPassword(newPassword)]
+          );
+          return result.rows[0];
         });
-        res.json({ success: true, message: `Password reset for ${staffAcc.user.fullName}` });
-        return;
-      }
-
-      const portalAcc = store.accounts.find((a) => a.user.id === req.params.accountId);
-      if (portalAcc) {
-        portalAcc.password = newPassword;
-        recordAudit(store, actor, {
-          category: 'Authentication',
-          action: 'ADMIN_RESET_PASSWORD',
-          targetType: 'PortalAccount',
-          targetId: portalAcc.user.id,
+        if (!updated) {
+          res.status(404).json({ success: false, message: 'Account not found in this school.' });
+          return;
+        }
+        await withSchoolDb(actor.schoolId, async (client) => {
+          await client.query(
+            `update school_sessions set revoked_at = now()
+             where user_id = $1 and school_id = $2 and revoked_at is null`,
+            [updated.id, actor.schoolId]
+          );
+          await recordDbAudit(client, actor, {
+            category: 'Authentication',
+            action: 'ADMIN_RESET_PASSWORD',
+            targetType: 'SchoolUser',
+            targetId: updated.id,
+            newValue: 'Password reset; active sessions revoked',
+          });
         });
-        res.json({ success: true, message: `Password reset for ${portalAcc.user.fullName}` });
-        return;
+        res.json({ success: true, message: `Password reset for ${updated.full_name}. The user must sign in again.` });
+      } catch (err) {
+        console.error('[adminRoutes] password reset failed:', err instanceof Error ? err.message : 'DB error');
+        res.status(503).json({ success: false, message: 'Password could not be reset. Please retry.' });
       }
-
-      res.status(404).json({ success: false, message: 'Account not found' });
     }
   );
 
@@ -1018,20 +1121,54 @@ export function registerAdminAndPrincipalOpsRoutes(
     '/api/v1/staff/admin/staff',
     requireStaffAuth,
     requireAdminOrPrincipal('canManageStaffRecords'),
-    (req, res) => {
+    async (req, res) => {
       const actor = req.staffUser!;
-      const staffList = store.staffAccounts
-        .filter((a) => a.user.schoolId === actor.schoolId)
-        .map((a) => a.user);
-      res.json({
-        success: true,
-        data: {
-          staff: staffList,
-          assignments: store.staffAssignments.filter((a) => a.schoolId === actor.schoolId),
-          subjects: store.teacherSubjects,
-          classSections: store.classSections.filter((c) => c.schoolId === actor.schoolId),
-        },
-      });
+      try {
+        const staffList = await withSchoolDb(actor.schoolId, async (client) => {
+          const result = await client.query(
+            `select id::text, email::text, full_name, mobile, username, role, designation,
+                    department, employee_id, status, permissions_json
+             from school_users
+             where school_id::text = $1 and role not in ('PARENT', 'STUDENT')
+             order by created_at desc`,
+            [actor.schoolId]
+          );
+          return result.rows.map((u: any) => ({
+            id: u.id,
+            employeeId: u.employee_id || `EMP-${u.id.slice(0, 6).toUpperCase()}`,
+            role: u.role,
+            designation: u.designation || u.role,
+            department: u.department || 'Administration',
+            fullName: u.full_name,
+            email: u.email,
+            mobile: u.mobile || '',
+            username: u.username || u.email.split('@')[0],
+            schoolId: actor.schoolId,
+            schoolName: actor.schoolName,
+            schoolCode: actor.schoolCode,
+            accountStatus: u.status,
+            assignedClassSections: [],
+            assignedSubjectCodes: [],
+            permissions: u.permissions_json || {},
+            preferences: {
+              emailNotifications: true, smsAlerts: true, attendanceReminders: true,
+              assignmentDeadlines: true, marksReminders: true, compactDensity: false,
+            },
+          }));
+        });
+        res.json({
+          success: true,
+          data: {
+            staff: staffList,
+            assignments: store.staffAssignments.filter((a) => a.schoolId === actor.schoolId),
+            subjects: store.teacherSubjects,
+            classSections: store.classSections.filter((c) => c.schoolId === actor.schoolId),
+          },
+        });
+      } catch (err) {
+        console.error('[adminRoutes] staff directory read failed:', err instanceof Error ? err.message : 'DB error');
+        res.status(503).json({ success: false, message: 'Staff directory is temporarily unavailable.' });
+      }
     }
   );
 
