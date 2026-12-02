@@ -67,13 +67,7 @@ import {
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { StaffUser } from '@xyratech/shared-types/staff';
 import { formatDateTime } from '@xyratech/shared-utils/portalDataset';
-import {
-  LanguageSwitcher,
-  SkipToContent,
-  useDocumentTitle,
-  useLanguage,
-  useSchoolBrand,
-} from '@xyratech/shared-ui';
+import { LanguageSwitcher, SkipToContent, useDocumentTitle, useLanguage } from '@xyratech/shared-ui';
 import { useStaff } from '../../app/providers/StaffProvider';
 
 interface NavGroup {
@@ -258,6 +252,7 @@ function buildAdminNavGroups(user: StaffUser): NavGroup[] {
     opsItems.push({ label: 'Accounts & Logins', path: '/staff/admin/accounts', icon: <AccountsIcon fontSize="small" /> });
   }
   if (p.canManageAdmissions || p.canManageStudents) {
+    opsItems.push({ label: 'Admissions CRM', path: '/staff/admin/admissions', icon: <DirectoryIcon fontSize="small" /> });
     opsItems.push({ label: 'Admissions & Students', path: '/staff/admin/students', icon: <DirectoryIcon fontSize="small" /> });
   }
   if (p.canManageStaffRecords) {
@@ -471,8 +466,6 @@ export const TeacherShell: React.FC<{
     .join('')
     .toUpperCase();
 
-  const { brand } = useSchoolBrand();
-
   const handleGlobalSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!searchQuery.trim()) return;
@@ -519,7 +512,7 @@ export const TeacherShell: React.FC<{
             {!isCompact && (
               <Box sx={{ minWidth: 0 }}>
                 <Typography variant="subtitle2" fontWeight={700} noWrap>
-                  {brand.name}
+                  XyraTech ERP
                 </Typography>
                 <Typography variant="caption" color={accentColor} fontWeight={700} display="block" noWrap>
                   {isPrincipal
@@ -688,20 +681,6 @@ export const TeacherShell: React.FC<{
 
               <Box sx={{ minWidth: 0 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                  <Box
-                    sx={{
-                      width: 28,
-                      height: 28,
-                      borderRadius: 1.5,
-                      bgcolor: brand.accentColor || accentColor,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      flexShrink: 0,
-                    }}
-                  >
-                    <SchoolIcon sx={{ fontSize: 16, color: '#fff' }} />
-                  </Box>
                   <Typography variant="subtitle1" fontWeight={700} noWrap>
                     {user.fullName}
                   </Typography>
@@ -709,13 +688,13 @@ export const TeacherShell: React.FC<{
                     size="small"
                     label={
                       isPrincipal
-                        ? `PRINCIPAL · ${user.employeeId}`
+                        ? `PRINCIPAL • ${user.employeeId}`
                         : isAdmin
-                          ? `${user.permissions.adminDesignation || 'Admin'} · ${user.employeeId}`
+                          ? `${user.permissions.adminDesignation || 'Admin'} • ${user.employeeId}`
                           : isOtherStaff
-                            ? `${user.permissions.otherStaffCategory || 'Support'} · ${user.employeeId}`
+                            ? `${user.permissions.otherStaffCategory || 'Support'} • ${user.employeeId}`
                             : isHod
-                              ? `HOD · ${user.employeeId}`
+                              ? `HOD • ${user.employeeId}`
                               : user.employeeId
                     }
                     sx={{ height: 22, fontSize: '0.72rem', fontWeight: 700, bgcolor: accentBg, color: accentText }}
@@ -736,7 +715,7 @@ export const TeacherShell: React.FC<{
                   />
                 </Box>
                 <Typography variant="caption" color="text.secondary" noWrap display="block">
-                  {user.designation} · {user.department} Dept · {user.schoolName}
+                  {user.designation} • {user.department} Department • {user.schoolName}
                 </Typography>
               </Box>
             </Box>

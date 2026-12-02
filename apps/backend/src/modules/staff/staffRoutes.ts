@@ -48,6 +48,7 @@ import { registerAdminAndPrincipalOpsRoutes } from '../admin/adminRoutes';
 import { registerHrAndPayrollRoutes } from '../payroll/payrollRoutes';
 import { registerCentralTimetableRoutes } from '../timetable/timetableRoutes';
 import { registerCentralWorkflowRoutes } from '../workflow/workflowRoutes';
+import { registerAdmissionsAndStudent360Routes } from '../admissions/admissionsRoutes';
 
 export interface StaffSessionRecord {
   token: string;
@@ -1515,4 +1516,7 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
 
   // Mount Central Workflow Engine, My Work Inbox, Notifications & Persistent Audit Logs
   registerCentralWorkflowRoutes(app, requireStaffAuth);
+
+  // Mount Admissions CRM & Student 360 Lifecycle routes
+  registerAdmissionsAndStudent360Routes(app, store, requireStaffAuth);
 }

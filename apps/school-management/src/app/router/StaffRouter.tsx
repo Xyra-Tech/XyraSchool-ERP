@@ -25,6 +25,9 @@ const PrincipalOversightPage = React.lazy(async () => ({
 const MyWorkPage = React.lazy(async () => ({
   default: (await import('../../modules/workflow/MyWorkPage')).MyWorkPage,
 }));
+const AdmissionsCrmPage = React.lazy(async () => ({
+  default: (await import('../../modules/admissions/AdmissionsCrmPage')).AdmissionsCrmPage,
+}));
 
 const HodDashboardPage = React.lazy(async () => ({
   default: (await import('../../modules/hod')).HodDashboardPage,
@@ -294,6 +297,7 @@ export const StaffRouter: React.FC = () => (
           <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="dashboard" element={<AdminDashboardPage />} />
           <Route path="accounts" element={<AdminAccountsPage />} />
+          <Route path="admissions" element={<AdmissionsCrmPage />} />
           <Route path="students" element={<AdminStudentsPage />} />
           <Route path="staff" element={<AdminStaffAndAcademicsPage mode="staff" />} />
           <Route path="academics" element={<AdminStaffAndAcademicsPage mode="academics" />} />

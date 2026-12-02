@@ -2616,4 +2616,70 @@ export const staffApi = {
       throwApiError(err, 'Failed to resubmit workflow request');
     }
   },
+
+  // --------------------------------------------------------------------------
+  // Admissions CRM & Student 360 Lifecycle
+  // --------------------------------------------------------------------------
+  async getAdmissionsEnquiries() {
+    try {
+      const res = await http.get('/admissions/enquiries');
+      return res.data.data as { enquiries: any[]; analytics: any };
+    } catch (err) {
+      throwApiError(err, 'Failed to load admissions enquiries');
+    }
+  },
+
+  async createAdmissionsEnquiry(payload: {
+    studentName: string;
+    parentName: string;
+    parentPhone: string;
+    parentEmail?: string;
+    targetClass: string;
+    source: 'ONLINE' | 'WALK_IN' | 'PHONE' | 'WEBSITE' | 'REFERRAL';
+    priority?: 'LOW' | 'MEDIUM' | 'HIGH';
+    counsellorName?: string;
+    nextFollowUpDate?: string;
+    notes?: string;
+    allowDuplicate?: boolean;
+  }) {
+    try {
+      const res = await http.post('/admissions/enquiries', payload);
+      return res.data.data;
+    } catch (err) {
+      throwApiError(err, 'Failed to create enquiry');
+    }
+  },
+
+  async updateAdmissionsEnquiry(id: string, payload: Record<string, unknown>) {
+    try {
+      const res = await http.patch(`/admissions/enquiries/${encodeURIComponent(id)}`, payload);
+      return res.data.data;
+    } catch (err) {
+      throwApiError(err, 'Failed to update enquiry');
+    }
+  },
+
+  async addAdmissionsFollowUp(
+    id: string,
+    payload: { channel: 'CALL' | 'WALK_IN' | 'EMAIL' | 'WHATSAPP' | 'NOTE'; summary: string; outcome?: string; nextDate?: string }
+  ) {
+    try {
+      const res = await http.post(`/admissions/enquiries/${encodeURIComponent(id)}/followups`, payload);
+      return res.data.data;
+    } catch (err) {
+      throwApiError(err, 'Failed to log follow-up');
+    }
+  },
+
+  async convertAdmissionsEnquiry(
+    id: string,
+    payload: { classSectionId: string; gender: 'Male' | 'Female' | 'Other'; dateOfBirth: string; bloodGroup: string; annualFeeAmount: number }
+  ) {
+    try {
+      const res = await http.post(`/admissions/enquiries/${encodeURIComponent(id)}/convert`, payload);
+      return res.data.data;
+    } catch (err) {
+      throwApiError(err, 'Failed to convert applicant');
+    }
+  },
 };
