@@ -66,6 +66,7 @@ interface NavGroup {
     label: string;
     path: string;
     icon: React.ReactElement;
+    featureKey?: string;
   }>;
 }
 
@@ -94,17 +95,17 @@ const PARENT_NAV: NavGroup[] = [
   {
     heading: 'FINANCIAL',
     items: [
-      { label: 'Fees & Payments', path: '/portal/parent/fees', icon: <FeesIcon fontSize="small" /> },
-      { label: 'Payment History', path: '/portal/parent/payment-history', icon: <PaymentHistoryIcon fontSize="small" /> },
+      { label: 'Fees & Payments', path: '/portal/parent/fees', icon: <FeesIcon fontSize="small" />, featureKey: 'finance.fees' },
+      { label: 'Payment History', path: '/portal/parent/payment-history', icon: <PaymentHistoryIcon fontSize="small" />, featureKey: 'finance.fees' },
     ],
   },
   {
     heading: 'SCHOOL',
     items: [
-      { label: 'Transport Information', path: '/portal/parent/transport', icon: <TransportIcon fontSize="small" /> },
+      { label: 'Transport Information', path: '/portal/parent/transport', icon: <TransportIcon fontSize="small" />, featureKey: 'transport.manage' },
       { label: 'School Events', path: '/portal/parent/events', icon: <EventsIcon fontSize="small" /> },
       { label: 'Announcements', path: '/portal/parent/announcements', icon: <AnnouncementsIcon fontSize="small" /> },
-      { label: 'Communication', path: '/portal/parent/communication', icon: <CommunicationIcon fontSize="small" /> },
+      { label: 'Communication', path: '/portal/parent/communication', icon: <CommunicationIcon fontSize="small" />, featureKey: 'communications.manage' },
     ],
   },
   {
@@ -125,7 +126,7 @@ const STUDENT_NAV: NavGroup[] = [
   {
     heading: 'MY LEARNING',
     items: [
-      { label: 'My Timetable', path: '/portal/student/timetable', icon: <TimetableIcon fontSize="small" /> },
+      { label: 'My Timetable', path: '/portal/student/timetable', icon: <TimetableIcon fontSize="small" />, featureKey: 'timetable.manage' },
       { label: 'My Subjects', path: '/portal/student/subjects', icon: <SubjectsIcon fontSize="small" /> },
       { label: 'Homework & Assignments', path: '/portal/student/homework', icon: <HomeworkIcon fontSize="small" /> },
       { label: 'Learning Materials', path: '/portal/student/materials', icon: <ResourcesIcon fontSize="small" /> },
@@ -145,7 +146,7 @@ const STUDENT_NAV: NavGroup[] = [
     items: [
       { label: 'Announcements', path: '/portal/student/announcements', icon: <AnnouncementsIcon fontSize="small" /> },
       { label: 'School Events', path: '/portal/student/events', icon: <EventsIcon fontSize="small" /> },
-      { label: 'Transport Information', path: '/portal/student/transport', icon: <TransportIcon fontSize="small" /> },
+      { label: 'Transport Information', path: '/portal/student/transport', icon: <TransportIcon fontSize="small" />, featureKey: 'transport.manage' },
     ],
   },
   {
@@ -176,6 +177,7 @@ export const PortalShell: React.FC = () => {
     toast,
     closeToast,
     schoolContext,
+    hasFeature,
   } = usePortal();
   const { t } = useLanguage();
 
@@ -190,7 +192,13 @@ export const PortalShell: React.FC = () => {
   const [userMenuAnchor, setUserMenuAnchor] = useState<null | HTMLElement>(null);
 
   const isParent = user?.role === 'PARENT';
-  const navGroups = isParent ? PARENT_NAV : STUDENT_NAV;
+  const rawNavGroups = isParent ? PARENT_NAV : STUDENT_NAV;
+  const navGroups = rawNavGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => !item.featureKey || hasFeature(item.featureKey)),
+    }))
+    .filter((group) => group.items.length > 0);
   const activeNavItem = navGroups
     .flatMap((group) => group.items)
     .filter((item) => location.pathname.startsWith(item.path))
@@ -362,6 +370,14 @@ export const PortalShell: React.FC = () => {
           </Box>
         ))}
       </Box>
+
+      {!collapsed && (
+        <Box sx={{ px: 2, py: 1.25, borderTop: '1px solid #f1f5f9', textAlign: 'center' }}>
+          <Typography variant="caption" color="#94a3b8" sx={{ fontSize: '0.68rem' }}>
+            Powered by XyraTech School ERP
+          </Typography>
+        </Box>
+      )}
     </Box>
   );
 

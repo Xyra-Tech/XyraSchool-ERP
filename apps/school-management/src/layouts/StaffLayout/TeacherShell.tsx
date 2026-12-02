@@ -236,7 +236,7 @@ function buildHodNavGroups(classTeacherOf?: string): NavGroup[] {
   ];
 }
 
-function buildAdminNavGroups(user: StaffUser): NavGroup[] {
+function buildAdminNavGroups(user: StaffUser, hasFeature: (key: string) => boolean): NavGroup[] {
   const p = user.permissions;
   const groups: NavGroup[] = [
     {
@@ -252,7 +252,9 @@ function buildAdminNavGroups(user: StaffUser): NavGroup[] {
     opsItems.push({ label: 'Accounts & Logins', path: '/staff/admin/accounts', icon: <AccountsIcon fontSize="small" /> });
   }
   if (p.canManageAdmissions || p.canManageStudents) {
-    opsItems.push({ label: 'Admissions CRM', path: '/staff/admin/admissions', icon: <DirectoryIcon fontSize="small" /> });
+    if (hasFeature('admissions.manage')) {
+      opsItems.push({ label: 'Admissions CRM', path: '/staff/admin/admissions', icon: <DirectoryIcon fontSize="small" /> });
+    }
     opsItems.push({ label: 'Admissions & Students', path: '/staff/admin/students', icon: <DirectoryIcon fontSize="small" /> });
   }
   if (p.canManageStaffRecords) {
@@ -260,15 +262,17 @@ function buildAdminNavGroups(user: StaffUser): NavGroup[] {
   }
   if (p.canManageAcademics || p.canManageTimetable) {
     opsItems.push({ label: 'Academic Administration', path: '/staff/admin/academics', icon: <AcademicsIcon fontSize="small" /> });
-    opsItems.push({ label: 'Timetable Management', path: '/staff/admin/timetable', icon: <TimetableIcon fontSize="small" /> });
+    if (hasFeature('timetable.manage')) {
+      opsItems.push({ label: 'Timetable Management', path: '/staff/admin/timetable', icon: <TimetableIcon fontSize="small" /> });
+    }
   }
-  if (p.canManageFees || p.canApplyFeeDiscounts) {
+  if ((p.canManageFees || p.canApplyFeeDiscounts) && hasFeature('finance.fees')) {
     opsItems.push({ label: 'Fees & Finance', path: '/staff/admin/fees', icon: <FeesIcon fontSize="small" /> });
   }
   if (p.canManageHr) {
     opsItems.push({ label: 'HR & Employee Records', path: '/staff/admin/hr', icon: <ClassTeacherIcon fontSize="small" /> });
   }
-  if (p.canPreparePayroll || p.canProcessSalaryPayments) {
+  if ((p.canPreparePayroll || p.canProcessSalaryPayments) && hasFeature('hr.payroll')) {
     opsItems.push({ label: 'Payroll, Payslips & Reports', path: '/staff/admin/payroll', icon: <ReportsIcon fontSize="small" /> });
   }
   if (p.canManageOperations) {
@@ -436,7 +440,7 @@ export const TeacherShell: React.FC<{
     ? isPrincipal
       ? buildPrincipalNavGroups(user)
       : isAdmin
-        ? buildAdminNavGroups(user)
+        ? buildAdminNavGroups(user, hasFeature)
         : isOtherStaff
           ? buildOtherStaffNavGroups(user)
           : isHod
