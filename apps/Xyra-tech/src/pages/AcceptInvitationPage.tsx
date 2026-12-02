@@ -12,6 +12,7 @@ import {
 } from '@mui/material';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import LockRoundedIcon from '@mui/icons-material/LockRounded';
+import { LanguageSwitcher, useLanguage } from '@xyratech/shared-ui';
 import { Brand } from '../components/Brand';
 import { api, ApiError } from '../api';
 import { NAVY } from '../theme';
@@ -27,6 +28,7 @@ interface Preview {
 
 export function AcceptInvitationPage() {
   const { token = '' } = useParams();
+  const { t, language } = useLanguage();
   const [preview, setPreview] = useState<Preview | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [fullName, setFullName] = useState('');
@@ -72,14 +74,17 @@ export function AcceptInvitationPage() {
   return (
     <Box sx={{ minHeight: '100vh', display: 'grid', placeItems: 'center', bgcolor: NAVY, p: 2.5 }}>
       <Box sx={{ width: '100%', maxWidth: 480 }}>
-        <Box sx={{ mb: 3, display: 'flex', justifyContent: 'center' }}>
+        <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 3 }}>
           <Brand light />
-        </Box>
+          <Box sx={{ bgcolor: '#fff', borderRadius: 2, p: 0.3 }}>
+            <LanguageSwitcher />
+          </Box>
+        </Stack>
 
         <Card sx={{ p: { xs: 3, sm: 4 }, borderRadius: 3 }}>
           {loadError ? (
             <>
-              <Typography variant="h6">Invitation unavailable</Typography>
+              <Typography variant="h6">{t('Invitation unavailable')}</Typography>
               <Alert severity="error" sx={{ mt: 2 }}>{loadError}</Alert>
               <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
                 Ask XyraTech to reissue an invitation link from the platform control centre.
@@ -88,7 +93,7 @@ export function AcceptInvitationPage() {
           ) : schoolName ? (
             <Box sx={{ textAlign: 'center', py: 2 }}>
               <CheckCircleRoundedIcon sx={{ fontSize: 52, color: '#059669' }} />
-              <Typography variant="h5" sx={{ mt: 1.5 }}>Administrator account activated</Typography>
+              <Typography variant="h5" sx={{ mt: 1.5 }}>{t('Administrator account activated')}</Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mt: 1.2 }}>
                 {schoolName} is now active. Your School Administrator credentials are ready. Sign in to the
                 School Management workspace to configure academics, classes and staff.
@@ -100,14 +105,14 @@ export function AcceptInvitationPage() {
             </Box>
           ) : (
             <>
-              <Typography variant="h5">Activate School Administrator</Typography>
+              <Typography variant="h5">{t('Activate School Administrator')}</Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mt: 0.8 }}>
                 <strong>{preview.schoolName}</strong> · {preview.schoolCode}
               </Typography>
 
               <Alert severity="info" sx={{ mt: 2.2 }}>
                 Invitation for <strong>{preview.email}</strong>. This link expires{' '}
-                {new Date(preview.expiresAt).toLocaleString('en-IN')} and can be used once.
+                {new Date(preview.expiresAt).toLocaleString(language === 'ta' ? 'ta-IN' : 'en-IN')} and can be used once.
               </Alert>
 
               {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
@@ -134,7 +139,7 @@ export function AcceptInvitationPage() {
                     fullWidth
                   />
                   <Button type="submit" variant="contained" size="large" disabled={busy} sx={{ py: 1.3 }}>
-                    {busy ? <CircularProgress size={22} color="inherit" /> : 'Activate account'}
+                    {busy ? <CircularProgress size={22} color="inherit" /> : t('Activate account')}
                   </Button>
                 </Stack>
               </form>

@@ -206,7 +206,7 @@ export const PortalShell: React.FC = () => {
 
   useDocumentTitle(
     activeNavItem ? t(activeNavItem.label) : undefined,
-    isParent ? 'XyraTech Parent Portal' : 'XyraTech Student Portal'
+    `${brandName} · ${t(isParent ? 'Parent Portal' : 'Student Portal')}`
   );
 
   if (!user) return null;
@@ -359,6 +359,7 @@ export const PortalShell: React.FC = () => {
                           primaryTypographyProps={{
                             fontSize: '0.84rem',
                             fontWeight: selected ? 700 : 500,
+                            sx: { whiteSpace: 'normal', lineHeight: 1.35 },
                           }}
                         />
                       )}
@@ -374,7 +375,7 @@ export const PortalShell: React.FC = () => {
       {!collapsed && (
         <Box sx={{ px: 2, py: 1.25, borderTop: '1px solid #f1f5f9', textAlign: 'center' }}>
           <Typography variant="caption" color="#94a3b8" sx={{ fontSize: '0.68rem' }}>
-            Powered by XyraTech School ERP
+            {schoolContext?.branding?.platformAttribution || 'Powered by XyraTech School ERP'}
           </Typography>
         </Box>
       )}
@@ -422,10 +423,10 @@ export const PortalShell: React.FC = () => {
 
             <Box sx={{ display: { xs: 'none', sm: 'block' } }}>
               <Typography variant="subtitle2" fontWeight={700} color="#0f172a" noWrap>
-                {user.schoolName}
+                {brandName}
               </Typography>
               <Typography variant="caption" color="#64748b" noWrap>
-                {isParent ? t('Parent Portal') : t('Student Portal')} • AY 2026–2027
+                {isParent ? t('Parent Portal') : t('Student Portal')} • AY {schoolContext?.branding?.academicYearLabel || '2026–2027'}
               </Typography>
             </Box>
           </Box>

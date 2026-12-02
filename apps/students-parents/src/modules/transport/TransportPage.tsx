@@ -11,6 +11,7 @@ import {
   ErrorState,
   LoadingState,
   StatusBadge,
+  useLanguage,
 } from '@xyratech/shared-ui';
 
 const InfoRow: React.FC<{ label: string; value?: React.ReactNode }> = ({ label, value }) => (
@@ -34,13 +35,14 @@ const InfoRow: React.FC<{ label: string; value?: React.ReactNode }> = ({ label, 
 
 export const TransportPage: React.FC = () => {
   const { user, bundle, bundleLoading, bundleError, refreshBundle } = usePortal();
+  const { t } = useLanguage();
 
   if (bundleLoading && !bundle) return <LoadingState lines={2} />;
   if (bundleError) return <ErrorState message={bundleError} onRetry={refreshBundle} />;
   if (!bundle) {
     return (
       <EmptyState
-        title="No Transport Data Available"
+        title={t('No Transport Data Available')}
         description="No student record or bus route enrollment is linked to this account."
       />
     );
@@ -53,13 +55,13 @@ export const TransportPage: React.FC = () => {
     return (
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
         <Box>
-          <Typography variant="h5">Transport Information — {student.fullName}</Typography>
+          <Typography variant="h5">{t('Transport Information')} — {student.fullName}</Typography>
           <Typography variant="body2" color="text.secondary">
             Assigned school bus route, boarding stops, and crew contact
           </Typography>
         </Box>
         <EmptyState
-          title="School Transport Not Availed"
+          title={t('School Transport Not Availed')}
           description={`${student.fullName} is enrolled for Private Commute and does not have an assigned school bus route.`}
           icon={<BusIcon />}
         />
@@ -70,7 +72,7 @@ export const TransportPage: React.FC = () => {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
       <Box>
-        <Typography variant="h5">Transport Information — {student.fullName}</Typography>
+        <Typography variant="h5">{t('Transport Information')} — {student.fullName}</Typography>
         <Typography variant="body2" color="text.secondary">
           Assigned school bus route, pickup/drop schedule, and vehicle crew details
         </Typography>
@@ -91,7 +93,7 @@ export const TransportPage: React.FC = () => {
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 <RouteIcon sx={{ color: '#0284c7' }} />
                 <Typography variant="subtitle1" fontWeight={700}>
-                  Route & Stop Assignment
+                  {t('Route & Stop Assignment')}
                 </Typography>
               </Box>
               <Chip

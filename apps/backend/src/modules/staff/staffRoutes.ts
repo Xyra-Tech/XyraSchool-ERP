@@ -13,6 +13,7 @@ import {
   resolveDbSchoolSession,
   revokeDbSchoolSession,
   saveDbSchoolSession,
+  updateDbUserPreferredLanguage,
 } from '../../services/schoolAuthService';
 import { Express, NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
@@ -51,8 +52,9 @@ import { registerCentralWorkflowRoutes } from '../workflow/workflowRoutes';
 import { registerAdmissionsAndStudent360Routes } from '../admissions/admissionsRoutes';
 import { registerFinanceAndCurriculumRoutes } from '../finance/financeRoutes';
 import { registerErpOperationsRoutes } from '../operations/erpOperationsRoutes';
-import { getSchoolBrandingAndEntitlements } from '../../services/entitlementService';
+import { getSchoolBrandingAndEntitlements, requireFeatureEntitlement, resolveSchoolEntitlements } from '../../services/entitlementService';
 import { ownerQuery } from '../platform/db';
+import { hashPassword, verifyPassword } from '../platform/security';
 
 export interface StaffSessionRecord {
   token: string;
@@ -206,6 +208,8 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
     );
   };
 
+  const isProd = () => process.env.NODE_ENV === 'production';
+
   const requireStaffAuth = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const header = req.headers.authorization;
     if (!header || !header.startsWith('Bearer ')) {
@@ -215,7 +219,7 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
 
     const token = header.slice('Bearer '.length).trim();
     let session = store.staffSessions.get(token);
-    if (!session) {
+    if (!session && !isProd()) {
       const cached = findCachedSession('staff', token);
       if (cached) {
         store.staffSessions.set(token, cached as any);
@@ -223,26 +227,42 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
       }
     }
 
-    // Also resolve persistent PostgreSQL school_sessions (e.g., Super Admin provisioned school admins)
-    const dbResolved = await resolveDbSchoolSession(token);
-    if (dbResolved?.inactiveReason) {
+    // Always verify persistent PostgreSQL school_sessions (checks revocation, suspension & school status)
+    const dbResolved = await resolveDbSchoolSession(token, 'STAFF');
+    if (dbResolved.status === 'REVOKED_OR_EXPIRED') {
+      store.staffSessions.delete(token);
+      removeCachedSession('staff', token);
+      res.status(401).json({ success: false, message: 'Staff session expired or revoked' });
+      return;
+    }
+
+    if (dbResolved.status === 'INACTIVE') {
       store.staffSessions.delete(token);
       removeCachedSession('staff', token);
       res.status(403).json({
         success: false,
         code: 'ACCOUNT_SUSPENDED',
-        message: dbResolved.inactiveReason,
+        message: dbResolved.reason,
       });
       return;
     }
 
-    if (!session && dbResolved?.user) {
+    if (dbResolved.status === 'DB_ERROR' && isProd()) {
+      res.status(503).json({
+        success: false,
+        code: 'AUTH_SERVICE_UNAVAILABLE',
+        message: 'Authentication service is temporarily unavailable.',
+      });
+      return;
+    }
+
+    if (dbResolved.status === 'ACTIVE' && dbResolved.staffUser) {
       session = {
         token,
-        userId: dbResolved.user.id,
-        role: dbResolved.user.role,
-        expiresAt: new Date(Date.now() + 60 * 60 * 1000),
-        dbUser: dbResolved.user,
+        userId: dbResolved.staffUser.id,
+        role: dbResolved.staffUser.role,
+        expiresAt: session?.expiresAt || new Date(Date.now() + 60 * 60 * 1000),
+        dbUser: dbResolved.staffUser,
       };
       store.staffSessions.set(token, session);
     }
@@ -256,8 +276,11 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
       return;
     }
 
-    const account = store.staffAccounts.find((a) => a.user.id === session!.userId);
-    const activeUser = account?.user || session.dbUser || dbResolved?.user;
+    const account = !isProd() ? store.staffAccounts.find((a) => a.user.id === session!.userId) : undefined;
+    const activeUser =
+      (dbResolved.status === 'ACTIVE' ? dbResolved.staffUser : undefined) ||
+      session.dbUser ||
+      account?.user;
     if (!activeUser) {
       res.status(401).json({ success: false, message: 'Staff account not found' });
       return;
@@ -314,7 +337,7 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
     };
   };
 
-  // Auth: Shared School Staff Login with Selected Role Verification
+  // Auth: Shared School Staff Login with DB-first identity & no production mock fallback
   app.post('/api/v1/staff/auth/login', async (req, res) => {
     const parsed = LoginSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -326,57 +349,57 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
     }
 
     const { identifier, password, selectedRole, rememberMe } = parsed.data;
-    const q = identifier.trim().toLowerCase();
-    const matchedAccounts = store.staffAccounts.filter(
-      (a) =>
-        a.user.email.toLowerCase() === q ||
-        a.user.mobile.toLowerCase() === q ||
-        a.user.username.toLowerCase() === q ||
-        a.user.employeeId.toLowerCase() === q
-    );
-
-    const passwordMatches = matchedAccounts.filter((a) => a.password === password);
-
     let targetUser: StaffUser | null = null;
     let isDbUser = false;
 
-    if (matchedAccounts.length > 0 && passwordMatches.length > 0) {
-      const account = selectedRole
-        ? passwordMatches.find((a) => a.user.role === selectedRole)
-        : passwordMatches[0];
+    // 1. Always check persistent PostgreSQL school_users first
+    const dbAuth = await authenticateDbSchoolUser(identifier, password, selectedRole);
+    if (dbAuth.ok) {
+      targetUser = dbAuth.user;
+      isDbUser = true;
+    } else if (dbAuth.status !== 404) {
+      // Fail closed on invalid password, inactive school/account, role mismatch, or DB unavailable (503)
+      res.status(dbAuth.status).json({
+        success: false,
+        code: 'code' in dbAuth ? dbAuth.code : undefined,
+        message: dbAuth.message,
+      });
+      return;
+    } else if (!isProd()) {
+      // Non-production dev/test fixture lookup only when DB has no matching user row (404)
+      const q = identifier.trim().toLowerCase();
+      const matchedAccounts = store.staffAccounts.filter(
+        (a) =>
+          a.user.email.toLowerCase() === q ||
+          a.user.mobile.toLowerCase() === q ||
+          a.user.username.toLowerCase() === q ||
+          a.user.employeeId.toLowerCase() === q
+      );
 
-      if (!account && selectedRole) {
-        res.status(403).json({
-          success: false,
-          code: 'ROLE_MISMATCH',
-          message: `The selected login role (${selectedRole}) is not assigned to this account.`,
-        });
-        return;
-      }
+      const passwordMatches = matchedAccounts.filter((a) => a.password === password);
+      if (matchedAccounts.length > 0 && passwordMatches.length > 0) {
+        const account = selectedRole
+          ? passwordMatches.find((a) => a.user.role === selectedRole)
+          : passwordMatches[0];
 
-      if (account!.user.accountStatus !== 'ACTIVE') {
-        res.status(403).json({
-          success: false,
-          code: 'ACCOUNT_SUSPENDED',
-          message: 'Account suspended or inactive. Please contact School Administration.',
-        });
-        return;
-      }
-      targetUser = account!.user;
-    } else {
-      // Check PostgreSQL school_users (provisioned via Super Admin invitation flow)
-      const dbAuth = await authenticateDbSchoolUser(identifier, password, selectedRole);
-      if (dbAuth && !dbAuth.ok) {
-        res.status(dbAuth.status).json({
-          success: false,
-          code: dbAuth.code,
-          message: dbAuth.message,
-        });
-        return;
-      }
-      if (dbAuth && dbAuth.ok) {
-        targetUser = dbAuth.user;
-        isDbUser = true;
+        if (!account && selectedRole) {
+          res.status(403).json({
+            success: false,
+            code: 'ROLE_MISMATCH',
+            message: `The selected login role (${selectedRole}) is not assigned to this account.`,
+          });
+          return;
+        }
+
+        if (account!.user.accountStatus !== 'ACTIVE') {
+          res.status(403).json({
+            success: false,
+            code: 'ACCOUNT_SUSPENDED',
+            message: 'Account suspended or inactive. Please contact School Administration.',
+          });
+          return;
+        }
+        targetUser = account!.user;
       }
     }
 
@@ -399,14 +422,26 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
       expiresAt,
       dbUser: isDbUser ? targetUser : undefined,
     });
-    saveCachedSession('staff', token, { userId: targetUser.id, role: targetUser.role, expiresAt });
-    await saveDbSchoolSession(
-      token,
-      targetUser,
-      expiresAt,
-      req.ip || req.socket.remoteAddress,
-      String(req.headers['user-agent'] || '')
-    );
+    if (!isProd()) {
+      saveCachedSession('staff', token, { userId: targetUser.id, role: targetUser.role, expiresAt });
+    }
+    try {
+      await saveDbSchoolSession(
+        token,
+        targetUser,
+        'STAFF',
+        expiresAt,
+        req.ip || req.socket.remoteAddress,
+        String(req.headers['user-agent'] || '')
+      );
+    } catch {
+      res.status(503).json({
+        success: false,
+        code: 'SESSION_PERSIST_FAILED',
+        message: 'Unable to establish persistent session. Please retry.',
+      });
+      return;
+    }
 
     recordAudit(store, targetUser, {
       category: 'Authentication',
@@ -431,10 +466,33 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
     res.json({ success: true, data: req.staffUser });
   });
 
-  // Dynamic School Branding & Subscription Entitlements for the authenticated staff member's tenant
+  app.patch('/api/v1/staff/account/language', requireStaffAuth, async (req, res) => {
+    const language = req.body?.language === 'ta' ? 'ta' : req.body?.language === 'en' ? 'en' : null;
+    if (!language) {
+      res.status(422).json({ success: false, message: 'language must be en or ta' });
+      return;
+    }
+    const actor = req.staffUser!;
+    actor.preferredLanguage = language;
+    const acc = store.staffAccounts.find((a) => a.user.id === actor.id);
+    if (acc) acc.user.preferredLanguage = language;
+    await updateDbUserPreferredLanguage(actor.id, actor.schoolId, language);
+    res.json({ success: true, data: { preferredLanguage: language } });
+  });
+
+  // Dynamic School Branding & Role-Scoped Subscription Entitlements
   app.get('/api/v1/staff/school-context', requireStaffAuth, async (req, res) => {
-    const bundle = await getSchoolBrandingAndEntitlements(req.staffUser!.schoolId);
-    res.json({ success: true, data: bundle });
+    const actor = req.staffUser!;
+    const result = await resolveSchoolEntitlements(actor.schoolId, actor.role);
+    if (!result.ok) {
+      res.status(result.code === 'DB_UNAVAILABLE' ? 503 : 403).json({
+        success: false,
+        code: result.code,
+        message: result.message,
+      });
+      return;
+    }
+    res.json({ success: true, data: result.bundle });
   });
 
   app.patch('/api/v1/staff/school-profile', requireStaffAuth, async (req, res) => {
@@ -459,10 +517,15 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
          where id::text = $1 or code = $1`,
         [actor.schoolId, displayName || null, logoUrl || null, primaryColor || null, secondaryColor || null, tagline || null, description || null, website || null, phone || null]
       );
-      const updated = await getSchoolBrandingAndEntitlements(actor.schoolId);
+      const updated = await getSchoolBrandingAndEntitlements(actor.schoolId, actor.role);
+      if (!updated) {
+        res.status(404).json({ success: false, message: 'School profile not found.' });
+        return;
+      }
       res.json({ success: true, data: updated });
-    } catch (err: any) {
-      res.status(500).json({ success: false, message: err?.message || 'Failed to update school profile' });
+    } catch (err) {
+      console.error('[staffRoutes] school-profile update failed:', err instanceof Error ? err.message : 'DB error');
+      res.status(500).json({ success: false, message: 'Failed to update school profile' });
     }
   });
 
@@ -475,33 +538,62 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
     res.json({ success: true, message: 'Signed out cleanly' });
   });
 
-  app.post('/api/v1/staff/auth/forgot-password', (req, res) => {
+  app.post('/api/v1/staff/auth/forgot-password', async (req, res) => {
     const parsed = ForgotSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(422).json({ success: false, message: 'Enter username, email, or mobile' });
       return;
     }
-    const account = findStaffByIdentifier(parsed.data.identifier);
-    if (!account) {
+    const q = parsed.data.identifier.trim().toLowerCase();
+    let userId: string | null = null;
+    let maskedContact = '';
+
+    try {
+      const dbRes = await ownerQuery<{ id: string; email: string }>(
+        `select id::text, email::text from school_users
+         where lower(email::text) = $1 or lower(coalesce(username, '')) = $1 or lower(coalesce(employee_id, '')) = $1
+         limit 1`,
+        [q]
+      );
+      if (dbRes.rows[0]) {
+        userId = dbRes.rows[0].id;
+        maskedContact = dbRes.rows[0].email.replace(/(^.).*(@.*$)/, '$1***$2');
+      }
+    } catch {
+      res.status(503).json({ success: false, message: 'Password reset service unavailable.' });
+      return;
+    }
+
+    if (!userId && !isProd()) {
+      const account = findStaffByIdentifier(parsed.data.identifier);
+      if (account) {
+        userId = account.user.id;
+        maskedContact = account.user.email.replace(/(^.).*(@.*$)/, '$1***$2');
+      }
+    }
+
+    if (!userId) {
       res.status(404).json({
         success: false,
         message: 'No School Staff account matched that email, mobile, or username.',
       });
       return;
     }
-    const devOtp = '482910';
-    store.resetChallenges.set(`staff:${parsed.data.identifier.toLowerCase()}`, {
-      identifier: parsed.data.identifier.toLowerCase(),
-      userId: account.user.id,
-      otp: devOtp,
+
+    const isTest = process.env.NODE_ENV === 'test';
+    const otp = isTest ? '482910' : String(crypto.randomInt(100000, 999999));
+    store.resetChallenges.set(`staff:${q}`, {
+      identifier: q,
+      userId,
+      otp,
       verified: false,
       expiresAt: new Date(Date.now() + 10 * 60 * 1000),
     });
     res.json({
       success: true,
       data: {
-        maskedContact: account.user.email.replace(/(^.).*(@.*$)/, '$1***$2'),
-        devVerificationCodeHint: devOtp,
+        maskedContact,
+        ...(isTest ? { devVerificationCodeHint: otp } : {}),
       },
     });
   });
@@ -512,7 +604,7 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
       res.status(422).json({ success: false, message: 'Enter valid 6-digit OTP' });
       return;
     }
-    const ch = store.resetChallenges.get(`staff:${parsed.data.identifier.toLowerCase()}`);
+    const ch = store.resetChallenges.get(`staff:${parsed.data.identifier.trim().toLowerCase()}`);
     if (!ch || ch.expiresAt < new Date() || ch.otp !== parsed.data.otp) {
       res.status(400).json({ success: false, message: 'Invalid or expired verification code' });
       return;
@@ -521,7 +613,7 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
     res.json({ success: true });
   });
 
-  app.post('/api/v1/staff/auth/reset-password', (req, res) => {
+  app.post('/api/v1/staff/auth/reset-password', async (req, res) => {
     const parsed = ResetPasswordSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(422).json({
@@ -530,18 +622,21 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
       });
       return;
     }
-    const key = `staff:${parsed.data.identifier.toLowerCase()}`;
+    const key = `staff:${parsed.data.identifier.trim().toLowerCase()}`;
     const ch = store.resetChallenges.get(key);
     if (!ch || !ch.verified || ch.otp !== parsed.data.otp) {
       res.status(400).json({ success: false, message: 'Account verification required before reset' });
       return;
     }
-    const acc = store.staffAccounts.find((a) => a.user.id === ch.userId);
-    if (!acc) {
-      res.status(404).json({ success: false, message: 'Account not found' });
-      return;
+    const acc = !isProd() ? store.staffAccounts.find((a) => a.user.id === ch.userId) : undefined;
+    if (acc) {
+      acc.password = parsed.data.newPassword;
+    } else {
+      await ownerQuery(
+        `update school_users set password_hash = $2, updated_at = now() where id::text = $1`,
+        [ch.userId, hashPassword(parsed.data.newPassword)]
+      );
     }
-    acc.password = parsed.data.newPassword;
     store.resetChallenges.delete(key);
     res.json({ success: true, message: 'Password reset successfully' });
   });
@@ -1500,16 +1595,25 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
   });
 
   // Profile & Settings
-  app.patch('/api/v1/staff/teacher/profile', requireStaffAuth, (req, res) => {
+  app.patch('/api/v1/staff/teacher/profile', requireStaffAuth, async (req, res) => {
     const parsed = TeacherProfilePatchSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(422).json({ success: false, message: 'Invalid profile fields' });
       return;
     }
-    const acc = store.staffAccounts.find((a) => a.user.id === req.staffUser!.id)!;
-    if (parsed.data.mobile) acc.user.mobile = parsed.data.mobile;
-    if (parsed.data.qualification) acc.user.qualification = parsed.data.qualification;
-    res.json({ success: true, data: acc.user });
+    const staff = req.staffUser!;
+    if (parsed.data.mobile) staff.mobile = parsed.data.mobile;
+    if (parsed.data.qualification) staff.qualification = parsed.data.qualification;
+    const acc = store.staffAccounts.find((a) => a.user.id === staff.id);
+    if (acc) {
+      if (parsed.data.mobile) acc.user.mobile = parsed.data.mobile;
+      if (parsed.data.qualification) acc.user.qualification = parsed.data.qualification;
+    }
+    await ownerQuery(
+      `update school_users set mobile = coalesce($2, mobile), updated_at = now() where id::text = $1`,
+      [staff.id, parsed.data.mobile || null]
+    ).catch(() => undefined);
+    res.json({ success: true, data: acc?.user || staff });
   });
 
   app.patch('/api/v1/staff/teacher/settings', requireStaffAuth, (req, res) => {
@@ -1518,12 +1622,14 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
       res.status(422).json({ success: false, message: 'Invalid settings fields' });
       return;
     }
-    const acc = store.staffAccounts.find((a) => a.user.id === req.staffUser!.id)!;
-    acc.user.preferences = { ...acc.user.preferences, ...parsed.data };
-    res.json({ success: true, data: acc.user });
+    const staff = req.staffUser!;
+    staff.preferences = { ...staff.preferences, ...parsed.data };
+    const acc = store.staffAccounts.find((a) => a.user.id === staff.id);
+    if (acc) acc.user.preferences = staff.preferences;
+    res.json({ success: true, data: acc?.user || staff });
   });
 
-  app.post('/api/v1/staff/teacher/change-password', requireStaffAuth, (req, res) => {
+  app.post('/api/v1/staff/teacher/change-password', requireStaffAuth, async (req, res) => {
     const parsed = StaffPasswordChangeSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(422).json({
@@ -1532,14 +1638,42 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
       });
       return;
     }
-    const acc = store.staffAccounts.find((a) => a.user.id === req.staffUser!.id)!;
-    if (acc.password !== parsed.data.currentPassword) {
+    const staff = req.staffUser!;
+    const acc = !isProd() ? store.staffAccounts.find((a) => a.user.id === staff.id) : undefined;
+    if (acc) {
+      if (acc.password !== parsed.data.currentPassword) {
+        res.status(400).json({ success: false, message: 'Current password is incorrect' });
+        return;
+      }
+      acc.password = parsed.data.newPassword;
+      res.json({ success: true, message: 'Staff password updated successfully' });
+      return;
+    }
+
+    const dbRow = await ownerQuery<{ password_hash: string }>(
+      `select password_hash from school_users where id::text = $1 limit 1`,
+      [staff.id]
+    ).catch(() => ({ rows: [] as Array<{ password_hash: string }> }));
+
+    if (!dbRow.rows[0] || !verifyPassword(parsed.data.currentPassword, dbRow.rows[0].password_hash)) {
       res.status(400).json({ success: false, message: 'Current password is incorrect' });
       return;
     }
-    acc.password = parsed.data.newPassword;
+    await ownerQuery(
+      `update school_users set password_hash = $2, updated_at = now() where id::text = $1`,
+      [staff.id, hashPassword(parsed.data.newPassword)]
+    );
     res.json({ success: true, message: 'Staff password updated successfully' });
   });
+
+  // Central fail-closed feature & role entitlement enforcement for existing staff/admin/payroll/timetable routes
+  app.use('/api/v1/staff/admin/fees', requireStaffAuth, requireFeatureEntitlement('finance.fees', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/admin/hr/payroll', requireStaffAuth, requireFeatureEntitlement('hr.payroll', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/management/payroll', requireStaffAuth, requireFeatureEntitlement('hr.payroll', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/timetable', requireStaffAuth, requireFeatureEntitlement('timetable.manage', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/hod/timetable', requireStaffAuth, requireFeatureEntitlement('timetable.manage', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/teacher/timetable', requireStaffAuth, requireFeatureEntitlement('timetable.manage', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/admin/academics/rollover', requireStaffAuth, requireFeatureEntitlement('academics.manage'));
 
   // Mount HOD, Class Teacher, Leave, Assignments & Audit routes
   registerHodAndWorkspaceRoutes(app, store, requireStaffAuth);

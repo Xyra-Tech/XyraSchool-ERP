@@ -453,15 +453,17 @@ export const TeacherShell: React.FC<{
     .filter((item) => !item.path.includes('?') && location.pathname.startsWith(item.path))
     .sort((a, b) => b.path.length - a.path.length)[0];
 
-  const portalName = isPrincipal
-    ? 'XyraTech Principal Portal'
-    : isAdmin
-      ? 'XyraTech Admin Portal'
-      : isOtherStaff
-        ? 'XyraTech Staff Portal'
-        : isHod
-          ? 'XyraTech HOD Portal'
-          : 'XyraTech Teacher Portal';
+  const portalName = `${brandName} · ${t(
+    isPrincipal
+      ? 'Principal Portal'
+      : isAdmin
+        ? 'Admin Portal'
+        : isOtherStaff
+          ? 'Staff Portal'
+          : isHod
+            ? 'HOD Portal'
+            : 'Teacher Portal'
+  )}`;
 
   useDocumentTitle(activeNavItem ? t(activeNavItem.label) : undefined, portalName);
 
@@ -606,7 +608,11 @@ export const TeacherShell: React.FC<{
                       {!isCompact && (
                         <ListItemText
                           primary={t(item.label)}
-                          primaryTypographyProps={{ fontSize: '0.83rem', fontWeight: 500, noWrap: true }}
+                          primaryTypographyProps={{
+                            fontSize: '0.83rem',
+                            fontWeight: 500,
+                            sx: { whiteSpace: 'normal', lineHeight: 1.35 },
+                          }}
                         />
                       )}
                     </ListItemButton>
@@ -726,18 +732,18 @@ export const TeacherShell: React.FC<{
                       size="small"
                       clickable
                       onClick={() => navigate(`${basePath}/class-teacher`)}
-                      label={`Class Teacher ${user.classTeacherOf}`}
+                      label={`${t('Class Teacher')} ${user.classTeacherOf}`}
                       sx={{ height: 22, fontSize: '0.72rem', fontWeight: 700, bgcolor: '#ecfdf5', color: '#065f46' }}
                     />
                   )}
                   <Chip
                     size="small"
-                    label={`AY ${user.academicYear}`}
+                    label={`AY ${schoolContext?.branding?.academicYearLabel || user.academicYear}`}
                     sx={{ height: 22, fontSize: '0.72rem', fontWeight: 600, display: { xs: 'none', sm: 'inline-flex' } }}
                   />
                 </Box>
                 <Typography variant="caption" color="text.secondary" noWrap display="block">
-                  {user.designation} • {user.department} Department • {user.schoolName}
+                  {user.designation} • {user.department} {t('Department')} • {brandName}
                 </Typography>
               </Box>
             </Box>

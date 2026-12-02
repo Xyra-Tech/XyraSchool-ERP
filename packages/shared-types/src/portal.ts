@@ -16,8 +16,10 @@ export interface PortalUser {
   address?: string;
   occupation?: string;
   relationship?: string;
+  schoolId?: string;
   schoolName: string;
   schoolCode: string;
+  preferredLanguage?: 'en' | 'ta';
   preferences: {
     emailNotifications: boolean;
     smsAlerts: boolean;

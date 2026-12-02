@@ -5,6 +5,7 @@ import {
   Box,
   Button,
   Card,
+  Checkbox,
   Chip,
   CircularProgress,
   Dialog,
@@ -12,7 +13,9 @@ import {
   DialogContent,
   DialogTitle,
   Divider,
+  FormControlLabel,
   IconButton,
+  ListItemText,
   MenuItem,
   Stack,
   Switch,
@@ -24,6 +27,8 @@ import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
 import EditRoundedIcon from '@mui/icons-material/EditRounded';
 import SendRoundedIcon from '@mui/icons-material/SendRounded';
+import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
+import { useLanguage } from '@xyratech/shared-ui';
 import { api, ApiError } from '../api';
 import type { Invitation, SchoolDetail } from '../types';
 import { EmptyState, StatusChip, actionLabel, formatDate, formatDateTime } from '../components/shared';
@@ -83,6 +88,7 @@ function InfoRow({ label, value }: { label: string; value?: string | null }) {
 export function SchoolDetailPage() {
   const { schoolId = '' } = useParams();
   const navigate = useNavigate();
+  const { t } = useLanguage();
   const [detail, setDetail] = useState<SchoolDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -96,15 +102,26 @@ export function SchoolDetailPage() {
   const [brandForm, setBrandForm] = useState({
     displayName: '',
     logoUrl: '',
+    profileImageUrl: '',
     primaryColor: '#0284c7',
     secondaryColor: '#0f172a',
     tagline: '',
+    defaultLanguage: 'en' as 'en' | 'ta',
   });
   const [subForm, setSubForm] = useState({
     planCode: 'ENTERPRISE',
     status: 'ACTIVE',
     paymentStatus: 'PAID',
     discountPct: 0,
+    gracePeriodDays: 7,
+    readOnlyInOverdue: true,
+  });
+  const [roleForm, setRoleForm] = useState({
+    featureKey: 'finance.fees',
+    roles: ['TEACHER'] as string[],
+    enabled: false,
+    expiresAt: '',
+    reason: '',
   });
 
   const load = useCallback(async () => {
@@ -119,22 +136,26 @@ export function SchoolDetailPage() {
         setBrandForm({
           displayName: entRes.data.branding?.displayName || result.data.school.name,
           logoUrl: entRes.data.branding?.logoUrl || '',
+          profileImageUrl: entRes.data.branding?.profileImageUrl || '',
           primaryColor: entRes.data.branding?.primaryColor || '#0284c7',
           secondaryColor: entRes.data.branding?.secondaryColor || '#0f172a',
           tagline: entRes.data.branding?.tagline || '',
+          defaultLanguage: entRes.data.branding?.defaultLanguage === 'ta' ? 'ta' : 'en',
         });
         setSubForm({
           planCode: entRes.data.subscription?.planCode || result.data.school.planCode,
           status: entRes.data.subscription?.status || 'ACTIVE',
           paymentStatus: entRes.data.subscription?.paymentStatus || 'PAID',
           discountPct: entRes.data.subscription?.discountPct || 0,
+          gracePeriodDays: entRes.data.subscription?.gracePeriodDays ?? 7,
+          readOnlyInOverdue: entRes.data.subscription?.readOnlyInOverdue ?? true,
         });
       }
       setError(null);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Unable to load school');
+      setError(err instanceof ApiError ? err.message : t('Unable to load school'));
     }
-  }, [schoolId]);
+  }, [schoolId, t]);
 
   useEffect(() => {
     load();
@@ -450,35 +471,41 @@ export function SchoolDetailPage() {
 
           <Card>
             <Box sx={{ p: 2.6, pb: 1 }}>
-              <Typography variant="h6">School Identity & Branding</Typography>
+              <Typography variant="h6">{t('School Identity & Branding')}</Typography>
               <Typography variant="caption" color="text.secondary">
-                Custom logo, display name & colours shown in this school&apos;s portals
+                {t('Custom logo, display name & colours shown in this school\'s portals')}
               </Typography>
             </Box>
             <Box sx={{ px: 2.6, pb: 2.6, display: 'grid', gap: 1.5 }}>
               <TextField
                 size="small"
-                label="Display name"
+                label={t('Display name')}
                 value={brandForm.displayName}
                 onChange={(e) => setBrandForm({ ...brandForm, displayName: e.target.value })}
               />
               <TextField
                 size="small"
-                label="Logo URL"
+                label={t('Logo URL')}
                 value={brandForm.logoUrl}
                 onChange={(e) => setBrandForm({ ...brandForm, logoUrl: e.target.value })}
+              />
+              <TextField
+                size="small"
+                label={t('Profile image URL')}
+                value={brandForm.profileImageUrl}
+                onChange={(e) => setBrandForm({ ...brandForm, profileImageUrl: e.target.value })}
               />
               <Stack direction="row" spacing={1.5}>
                 <TextField
                   size="small"
-                  label="Primary colour"
+                  label={t('Primary colour')}
                   value={brandForm.primaryColor}
                   onChange={(e) => setBrandForm({ ...brandForm, primaryColor: e.target.value })}
                   fullWidth
                 />
                 <TextField
                   size="small"
-                  label="Secondary colour"
+                  label={t('Secondary colour')}
                   value={brandForm.secondaryColor}
                   onChange={(e) => setBrandForm({ ...brandForm, secondaryColor: e.target.value })}
                   fullWidth
@@ -486,10 +513,20 @@ export function SchoolDetailPage() {
               </Stack>
               <TextField
                 size="small"
-                label="Tagline / Motto"
+                label={t('Tagline / Motto')}
                 value={brandForm.tagline}
                 onChange={(e) => setBrandForm({ ...brandForm, tagline: e.target.value })}
               />
+              <TextField
+                select
+                size="small"
+                label={t('Default school language')}
+                value={brandForm.defaultLanguage}
+                onChange={(e) => setBrandForm({ ...brandForm, defaultLanguage: e.target.value as 'en' | 'ta' })}
+              >
+                <MenuItem value="en">English</MenuItem>
+                <MenuItem value="ta">தமிழ் (Tamil)</MenuItem>
+              </TextField>
               <Button
                 variant="contained"
                 size="small"
@@ -498,33 +535,45 @@ export function SchoolDetailPage() {
                   setBusy(true);
                   try {
                     await api.put(`/schools/${schoolId}/branding`, brandForm);
-                    setNotice('School branding saved.');
+                    setNotice(t('School branding saved.'));
                     await load();
                   } catch (err) {
-                    setError(err instanceof ApiError ? err.message : 'Branding update failed');
+                    setError(err instanceof ApiError ? err.message : t('Branding update failed'));
                   } finally {
                     setBusy(false);
                   }
                 }}
               >
-                Save branding
+                {t('Save branding')}
               </Button>
             </Box>
           </Card>
 
           <Card>
             <Box sx={{ p: 2.6, pb: 1 }}>
-              <Typography variant="h6">Subscription & Feature Entitlements</Typography>
-              <Typography variant="caption" color="text.secondary">
-                Plan lifecycle, billing status & per-school module overrides
-              </Typography>
+              <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={1}>
+                <Box>
+                  <Typography variant="h6">{t('Subscription & Feature Entitlements')}</Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    {t('Plan lifecycle, billing status & per-school module overrides')}
+                  </Typography>
+                </Box>
+                {entitlements?.group && (
+                  <Chip
+                    size="small"
+                    color="primary"
+                    variant="outlined"
+                    label={`${t('Trust / Group')}: ${entitlements.group.name}`}
+                  />
+                )}
+              </Stack>
             </Box>
             <Box sx={{ px: 2.6, pb: 2.6, display: 'grid', gap: 1.5 }}>
               <Stack direction="row" spacing={1.5}>
                 <TextField
                   select
                   size="small"
-                  label="Plan"
+                  label={t('Plan')}
                   value={subForm.planCode}
                   onChange={(e) => setSubForm({ ...subForm, planCode: e.target.value })}
                   fullWidth
@@ -536,7 +585,7 @@ export function SchoolDetailPage() {
                 <TextField
                   select
                   size="small"
-                  label="Lifecycle"
+                  label={t('Lifecycle')}
                   value={subForm.status}
                   onChange={(e) => setSubForm({ ...subForm, status: e.target.value })}
                   fullWidth
@@ -546,6 +595,38 @@ export function SchoolDetailPage() {
                   ))}
                 </TextField>
               </Stack>
+              <Stack direction="row" spacing={1.5}>
+                <TextField
+                  select
+                  size="small"
+                  label={t('Payment status')}
+                  value={subForm.paymentStatus}
+                  onChange={(e) => setSubForm({ ...subForm, paymentStatus: e.target.value })}
+                  fullWidth
+                >
+                  {['PAID', 'PENDING', 'OVERDUE', 'FAILED', 'TRIAL'].map((ps) => (
+                    <MenuItem key={ps} value={ps}>{ps}</MenuItem>
+                  ))}
+                </TextField>
+                <TextField
+                  size="small"
+                  type="number"
+                  label={t('Grace days')}
+                  value={subForm.gracePeriodDays}
+                  onChange={(e) => setSubForm({ ...subForm, gracePeriodDays: Number(e.target.value) || 0 })}
+                  fullWidth
+                />
+              </Stack>
+              <FormControlLabel
+                control={
+                  <Switch
+                    size="small"
+                    checked={subForm.readOnlyInOverdue}
+                    onChange={(_, checked) => setSubForm({ ...subForm, readOnlyInOverdue: checked })}
+                  />
+                }
+                label={<Typography variant="caption">{t('Read-only access during overdue billing')}</Typography>}
+              />
               <Button
                 variant="outlined"
                 size="small"
@@ -554,31 +635,31 @@ export function SchoolDetailPage() {
                   setBusy(true);
                   try {
                     await api.patch(`/schools/${schoolId}/subscription`, subForm);
-                    setNotice('Subscription updated.');
+                    setNotice(t('Subscription updated.'));
                     await load();
                   } catch (err) {
-                    setError(err instanceof ApiError ? err.message : 'Subscription update failed');
+                    setError(err instanceof ApiError ? err.message : t('Subscription update failed'));
                   } finally {
                     setBusy(false);
                   }
                 }}
               >
-                Update subscription
+                {t('Update subscription')}
               </Button>
 
               {entitlements?.catalog && (
                 <>
                   <Divider sx={{ my: 0.5 }} />
                   <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700 }}>
-                    FEATURE ACCESS OVERRIDES (EFFECTIVE)
+                    {t('FEATURE ACCESS OVERRIDES (EFFECTIVE)')}
                   </Typography>
-                  <Box sx={{ maxHeight: 280, overflowY: 'auto' }}>
+                  <Box sx={{ maxHeight: 240, overflowY: 'auto' }}>
                     {entitlements.catalog.map((feat: any) => {
-                      const enabled = Boolean(entitlements.featureMap?.[feat.key]);
+                      const enabled = Boolean(entitlements.schoolFeatureMap?.[feat.key] ?? entitlements.featureMap?.[feat.key]);
                       return (
                         <Stack key={feat.key} direction="row" justifyContent="space-between" alignItems="center" sx={{ py: 0.5 }}>
                           <Box>
-                            <Typography variant="body2" fontWeight={600}>{feat.name}</Typography>
+                            <Typography variant="body2" fontWeight={600}>{t(feat.name)}</Typography>
                             <Typography variant="caption" color="text.secondary">{feat.key}</Typography>
                           </Box>
                           <Switch
@@ -594,7 +675,7 @@ export function SchoolDetailPage() {
                                 });
                                 await load();
                               } catch (err) {
-                                setError(err instanceof ApiError ? err.message : 'Override failed');
+                                setError(err instanceof ApiError ? err.message : t('Override failed'));
                               } finally {
                                 setBusy(false);
                               }
@@ -604,6 +685,148 @@ export function SchoolDetailPage() {
                       );
                     })}
                   </Box>
+
+                  <Divider sx={{ my: 0.5 }} />
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700 }}>
+                    {t('ROLE-BASED FEATURE RESTRICTIONS')}
+                  </Typography>
+                  <TextField
+                    select
+                    size="small"
+                    label={t('Feature')}
+                    value={roleForm.featureKey}
+                    onChange={(e) => setRoleForm({ ...roleForm, featureKey: e.target.value })}
+                  >
+                    {entitlements.catalog.map((feat: any) => (
+                      <MenuItem key={feat.key} value={feat.key}>{t(feat.name)} ({feat.key})</MenuItem>
+                    ))}
+                  </TextField>
+                  <TextField
+                    select
+                    size="small"
+                    label={t('Roles')}
+                    SelectProps={{
+                      multiple: true,
+                      renderValue: (selected) => (selected as string[]).join(', '),
+                    }}
+                    value={roleForm.roles}
+                    onChange={(e) => setRoleForm({ ...roleForm, roles: typeof e.target.value === 'string' ? e.target.value.split(',') : e.target.value })}
+                  >
+                    {['PRINCIPAL', 'HOD', 'TEACHER', 'ADMINISTRATIVE_STAFF', 'OTHER_STAFF', 'MANAGEMENT', 'PARENT', 'STUDENT'].map((r) => (
+                      <MenuItem key={r} value={r}>
+                        <Checkbox checked={roleForm.roles.includes(r)} size="small" />
+                        <ListItemText primary={r} />
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                  <Stack direction="row" spacing={1.5} alignItems="center">
+                    <FormControlLabel
+                      control={
+                        <Switch
+                          size="small"
+                          checked={roleForm.enabled}
+                          onChange={(_, checked) => setRoleForm({ ...roleForm, enabled: checked })}
+                        />
+                      }
+                      label={<Typography variant="caption">{roleForm.enabled ? t('Enabled') : t('Disabled')}</Typography>}
+                    />
+                    <TextField
+                      size="small"
+                      type="date"
+                      label={t('Expiry date (optional)')}
+                      InputLabelProps={{ shrink: true }}
+                      value={roleForm.expiresAt}
+                      onChange={(e) => setRoleForm({ ...roleForm, expiresAt: e.target.value })}
+                      fullWidth
+                    />
+                  </Stack>
+                  <TextField
+                    size="small"
+                    label={t('Reason')}
+                    placeholder={t('e.g. Finance module restricted to Principal & Office Admin')}
+                    value={roleForm.reason}
+                    onChange={(e) => setRoleForm({ ...roleForm, reason: e.target.value })}
+                  />
+                  <Button
+                    variant="contained"
+                    size="small"
+                    disabled={busy || roleForm.roles.length === 0}
+                    onClick={async () => {
+                      setBusy(true);
+                      try {
+                        await api.put(`/schools/${schoolId}/role-restrictions`, {
+                          ...roleForm,
+                          expiresAt: roleForm.expiresAt ? new Date(roleForm.expiresAt).toISOString() : null,
+                        });
+                        setNotice(t('Role restriction saved.'));
+                        setRoleForm((prev) => ({ ...prev, reason: '' }));
+                        await load();
+                      } catch (err) {
+                        setError(err instanceof ApiError ? err.message : t('Role restriction failed'));
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    {t('Apply role restriction')}
+                  </Button>
+
+                  {(entitlements.roleRestrictions || []).length > 0 && (
+                    <Stack spacing={0.8} sx={{ mt: 0.5 }}>
+                      {entitlements.roleRestrictions.map((rr: any) => (
+                        <Stack
+                          key={rr.id}
+                          direction="row"
+                          justifyContent="space-between"
+                          alignItems="center"
+                          sx={{ p: 1, borderRadius: 1.5, bgcolor: '#f8fafc', border: '1px solid #e2e8f0' }}
+                        >
+                          <Box sx={{ minWidth: 0 }}>
+                            <Typography variant="caption" fontWeight={700} display="block">
+                              {rr.role_code} · {rr.feature_key} ({rr.enabled ? t('Enabled') : t('Disabled')})
+                            </Typography>
+                            {rr.reason && (
+                              <Typography variant="caption" color="text.secondary" display="block">
+                                {rr.reason}
+                              </Typography>
+                            )}
+                          </Box>
+                          <IconButton
+                            size="small"
+                            onClick={async () => {
+                              setBusy(true);
+                              try {
+                                await api.del(`/schools/${schoolId}/role-restrictions`, {
+                                  featureKey: rr.feature_key,
+                                  roleCode: rr.role_code,
+                                });
+                                await load();
+                              } finally {
+                                setBusy(false);
+                              }
+                            }}
+                          >
+                            <DeleteOutlineRoundedIcon fontSize="small" />
+                          </IconButton>
+                        </Stack>
+                      ))}
+                    </Stack>
+                  )}
+
+                  {(entitlements.roleRestrictionHistory || []).length > 0 && (
+                    <Box sx={{ mt: 1 }}>
+                      <Typography variant="caption" color="text.secondary" fontWeight={700}>
+                        {t('ROLE CHANGE HISTORY')}
+                      </Typography>
+                      <Stack spacing={0.5} sx={{ mt: 0.5, maxHeight: 140, overflowY: 'auto' }}>
+                        {entitlements.roleRestrictionHistory.slice(0, 10).map((h: any) => (
+                          <Typography key={h.id} variant="caption" color="text.secondary">
+                            {h.role_code} · {h.feature_key} → {h.enabled ? t('Enabled') : t('Disabled')} ({h.actor_email || 'Admin'}) · {formatDateTime(h.created_at)}
+                          </Typography>
+                        ))}
+                      </Stack>
+                    </Box>
+                  )}
                 </>
               )}
             </Box>

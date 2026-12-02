@@ -21,11 +21,13 @@ import {
   SupportAgentOutlined as SupportIcon,
 } from '@mui/icons-material';
 import { usePortal } from '../../app/providers/PortalProvider';
+import { useLanguage } from '@xyratech/shared-ui';
 import { portalApi } from '@xyratech/api-client/portal';
 import { formatDateTime } from '@xyratech/shared-utils/portalDataset';
 
 export const MyAccountPage: React.FC = () => {
   const { user, updateAccountSettings, notify } = usePortal();
+  const { t } = useLanguage();
   const [mobile, setMobile] = useState(user?.mobile || '');
   const [address, setAddress] = useState(user?.address || '');
   const [currentPassword, setCurrentPassword] = useState('');
@@ -308,9 +310,12 @@ export const SettingsPage: React.FC = () => {
 };
 
 export const HelpSupportPage: React.FC = () => {
-  const { user, notify } = usePortal();
+  const { user, notify, schoolContext } = usePortal();
+  const { t } = useLanguage();
   const [topic, setTopic] = useState('');
   const [message, setMessage] = useState('');
+  const helpEmail = schoolContext?.branding?.email || 'school-helpdesk@xyraschool.edu';
+  const helpPhone = schoolContext?.branding?.phone || '—';
 
   const faqs = [
     {
@@ -338,9 +343,9 @@ export const HelpSupportPage: React.FC = () => {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
       <Box>
-        <Typography variant="h5">Help & Support</Typography>
+        <Typography variant="h5">{t('Help & Support')}</Typography>
         <Typography variant="body2" color="text.secondary">
-          Frequently asked questions and school portal helpdesk contact
+          {schoolContext?.branding?.displayName || user?.schoolName || 'School'} — Frequently asked questions and school portal helpdesk contact
         </Typography>
       </Box>
 
@@ -349,7 +354,7 @@ export const HelpSupportPage: React.FC = () => {
           <Card>
             <Box sx={{ px: 2.5, py: 1.5 }}>
               <Typography variant="subtitle1" fontWeight={700}>
-                Frequently Asked Questions
+                {t('Frequently Asked Questions')}
               </Typography>
             </Box>
             <Divider />
@@ -375,16 +380,15 @@ export const HelpSupportPage: React.FC = () => {
         <Grid item xs={12} md={5}>
           <Card>
             <Box sx={{ px: 2.5, py: 1.5, display: 'flex', alignItems: 'center', gap: 1 }}>
-              <SupportIcon sx={{ color: '#0284c7' }} />
+              <SupportIcon sx={{ color: schoolContext?.branding?.primaryColor || '#0284c7' }} />
               <Typography variant="subtitle1" fontWeight={700}>
-                Contact School Helpdesk
+                {t('Contact School Helpdesk')}
               </Typography>
             </Box>
             <Divider />
             <CardContent sx={{ p: 2.5 }}>
               <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                Email: <strong>support@xyraschool.edu</strong> • Phone:{' '}
-                <strong>+91 80 4120 8899</strong> (Mon–Sat, 8:00 AM – 4:30 PM)
+                Email: <strong>{helpEmail}</strong> • Phone: <strong>{helpPhone}</strong>
               </Typography>
               <form onSubmit={handleSubmitSupport}>
                 <TextField
@@ -407,8 +411,8 @@ export const HelpSupportPage: React.FC = () => {
                   onChange={(e) => setMessage(e.target.value)}
                   required
                 />
-                <Button type="submit" variant="contained" sx={{ mt: 1.5, bgcolor: '#0284c7' }}>
-                  Submit Support Inquiry
+                <Button type="submit" variant="contained" sx={{ mt: 1.5, bgcolor: schoolContext?.branding?.primaryColor || '#0284c7' }}>
+                  {t('Submit Support Inquiry')}
                 </Button>
               </form>
             </CardContent>

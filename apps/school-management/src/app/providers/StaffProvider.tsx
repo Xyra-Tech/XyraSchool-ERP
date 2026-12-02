@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { useLanguage } from '@xyratech/shared-ui';
 import {
   clearStaffSession,
   restoreStaffSession,
@@ -178,6 +179,8 @@ export const StaffProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [notify]
   );
 
+  const { bindUserLanguage } = useLanguage();
+
   const refreshSchoolContext = useCallback(async () => {
     if (!user) {
       setSchoolContext(null);
@@ -198,6 +201,35 @@ export const StaffProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     refreshSchoolContext();
   }, [refreshSchoolContext]);
+
+  useEffect(() => {
+    if (!user) {
+      bindUserLanguage(null);
+      return;
+    }
+    const defaultLang =
+      schoolContext?.branding?.defaultLanguage === 'ta' || schoolContext?.branding?.defaultLanguage === 'en'
+        ? schoolContext.branding.defaultLanguage
+        : null;
+    bindUserLanguage({
+      userId: `staff:${user.id}`,
+      userPreferredLanguage: user.preferredLanguage || null,
+      schoolDefaultLanguage: defaultLang,
+      onPersist: async (language) => {
+        try {
+          await staffApi.updateLanguage(language);
+        } catch {
+          // Best-effort DB persistence
+        }
+        setSession((prev) => {
+          if (!prev) return prev;
+          const next = { ...prev, user: { ...prev.user, preferredLanguage: language } };
+          saveStaffSession(next);
+          return next;
+        });
+      },
+    });
+  }, [user?.id, user?.preferredLanguage, schoolContext?.branding?.defaultLanguage, bindUserLanguage]);
 
   const hasFeature = useCallback(
     (featureKey: string): boolean => {

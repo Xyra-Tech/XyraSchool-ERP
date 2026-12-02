@@ -36,15 +36,21 @@ const http = axios.create({
   timeout: 2500,
 });
 
-// In-memory offline fallback state (mirrors server/app.ts exactly)
-const offlineStore = {
-  accounts: createInitialPortalAccounts(),
-  students: createInitialStudentRecords(),
-  events: createInitialEvents(),
-  announcements: createInitialAnnouncements(),
-  notifications: createInitialNotifications(),
-  resetChallenges: new Map<string, { userId: string; otp: string; verified: boolean }>(),
-};
+// In-memory offline fallback state — dead-code stripped in Vite production builds
+function buildOfflinePortalStore() {
+  return {
+    accounts: createInitialPortalAccounts(),
+    students: createInitialStudentRecords(),
+    events: createInitialEvents(),
+    announcements: createInitialAnnouncements(),
+    notifications: createInitialNotifications(),
+    resetChallenges: new Map<string, { userId: string; otp: string; verified: boolean }>(),
+  };
+}
+
+const offlineStore = (import.meta.env.DEV ? buildOfflinePortalStore() : null) as ReturnType<
+  typeof buildOfflinePortalStore
+>;
 
 function getStoredSession(): AuthSession | null {
   try {
@@ -112,12 +118,17 @@ http.interceptors.response.use(
   }
 );
 
+const ALLOW_OFFLINE_DEV_FALLBACK = import.meta.env.DEV;
+
 function isNetworkUnavailable(err: unknown): boolean {
+  if (!ALLOW_OFFLINE_DEV_FALLBACK) return false;
   if (!axios.isAxiosError(err)) return false;
+  if (err.response?.status === 503) return false;
   return (
     !err.response ||
     err.code === 'ECONNABORTED' ||
-    err.response.status >= 502 ||
+    err.response.status === 502 ||
+    err.response.status === 504 ||
     (err.response.status === 500 && !err.response.data?.message)
   );
 }
@@ -481,5 +492,29 @@ export const portalApi = {
     } catch {
       return null;
     }
+  },
+
+  async updateLanguage(language: 'en' | 'ta'): Promise<{ preferredLanguage: 'en' | 'ta' }> {
+    try {
+      const res = await http.patch('/account/language', { language });
+      return res.data.data;
+    } catch {
+      return { preferredLanguage: language };
+    }
+  },
+
+  async getPublicRegistrationMeta(token: string): Promise<any> {
+    const res = await axios.get(`/api/v1/public/admissions/register/${encodeURIComponent(token)}`);
+    return res.data.data;
+  },
+
+  async submitPublicRegistration(token: string, payload: Record<string, unknown>): Promise<any> {
+    const res = await axios.post(`/api/v1/public/admissions/register/${encodeURIComponent(token)}`, payload);
+    return res.data.data;
+  },
+
+  async trackPublicRegistration(trackingCode: string): Promise<any> {
+    const res = await axios.get(`/api/v1/public/admissions/track/${encodeURIComponent(trackingCode)}`);
+    return res.data.data;
   },
 };

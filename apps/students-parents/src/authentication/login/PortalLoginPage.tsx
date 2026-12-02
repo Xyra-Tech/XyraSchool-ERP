@@ -31,7 +31,7 @@ import {
   SupportAgentOutlined as SupportIcon,
   CheckCircleOutline as VerifiedIcon,
 } from '@mui/icons-material';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { LanguageSwitcher, useLanguage } from '@xyratech/shared-ui';
 import { usePortal } from '../../app/providers/PortalProvider';
 import { portalApi } from '@xyratech/api-client/portal';
@@ -48,10 +48,13 @@ export const PortalLoginPage: React.FC = () => {
   const [rememberMe, setRememberMe] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [schoolBranding, setSchoolBranding] = useState<{
+    code?: string;
     displayName: string;
     logoUrl: string | null;
     primaryColor: string;
     tagline: string | null;
+    email?: string | null;
+    phone?: string | null;
   } | null>(null);
 
   useEffect(() => {
@@ -59,8 +62,9 @@ export const PortalLoginPage: React.FC = () => {
     if (!schoolCode) return;
     fetch(`/api/v1/public/school-branding/${encodeURIComponent(schoolCode)}`)
       .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data?.branding) setSchoolBranding(data.branding);
+      .then((payload) => {
+        const b = payload?.data || payload?.branding;
+        if (b) setSchoolBranding(b);
       })
       .catch(() => {
         // Fallback silently to default branding
@@ -349,21 +353,28 @@ export const PortalLoginPage: React.FC = () => {
                   width: 44,
                   height: 44,
                   borderRadius: 2,
-                  bgcolor: '#e0f2fe',
-                  color: '#0284c7',
+                  bgcolor: schoolBranding?.logoUrl ? '#ffffff' : '#e0f2fe',
+                  color: schoolBranding?.primaryColor || '#0284c7',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
+                  overflow: 'hidden',
                 }}
               >
-                <SchoolIcon />
+                {schoolBranding?.logoUrl ? (
+                  <img src={schoolBranding.logoUrl} alt={schoolBranding.displayName} style={{ width: 38, height: 38, objectFit: 'contain' }} />
+                ) : (
+                  <SchoolIcon />
+                )}
               </Box>
               <Box>
                 <Typography variant="subtitle1" fontWeight={700} color="#0f172a" lineHeight={1.2}>
-                  XyraTech Public Academy
+                  {schoolBranding?.displayName || t('Parent & Student Portal')}
                 </Typography>
                 <Typography variant="caption" color="text.secondary">
-                  {t('School Code: XYRA-BLR-01')}
+                  {schoolBranding?.code
+                    ? `${t('School Code')}: ${schoolBranding.code}`
+                    : schoolBranding?.tagline || t('Connected Family & Student Portal')}
                 </Typography>
               </Box>
               <LanguageSwitcher sx={{ ml: 'auto' }} />
@@ -467,59 +478,75 @@ export const PortalLoginPage: React.FC = () => {
               </Button>
             </form>
 
-            {/* Illustrative Demo Credentials Helper (autofills form without bypassing login) */}
-            <Divider sx={{ my: 2.5 }} />
-            <Box
-              sx={{
-                p: 1.5,
-                borderRadius: 1.5,
-                bgcolor: '#f8fafc',
-                border: '1px solid #e2e8f0',
-              }}
-            >
-              <Typography variant="caption" fontWeight={700} color="#475569" display="block" sx={{ mb: 1 }}>
-                {t('DEVELOPMENT DEMO CREDENTIALS (CLICK TO FILL)')}
-              </Typography>
-              <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-                <Chip
-                  size="small"
-                  clickable
-                  label="Parent: parent@xyraschool.edu"
-                  onClick={() => {
-                    setIdentifier('parent@xyraschool.edu');
-                    setPassword('Parent@2026');
-                    setError(null);
+            {import.meta.env.DEV && (
+              <>
+                <Divider sx={{ my: 2.5 }} />
+                <Box
+                  sx={{
+                    p: 1.5,
+                    borderRadius: 1.5,
+                    bgcolor: '#f8fafc',
+                    border: '1px solid #e2e8f0',
                   }}
-                  sx={{ bgcolor: '#e0f2fe', color: '#0369a1', fontWeight: 600 }}
-                />
-                <Chip
-                  size="small"
-                  clickable
-                  label="Student: STU2026001"
-                  onClick={() => {
-                    setIdentifier('STU2026001');
-                    setPassword('Student@2026');
-                    setError(null);
-                  }}
-                  sx={{ bgcolor: '#d1fae5', color: '#065f46', fontWeight: 600 }}
-                />
-              </Box>
-            </Box>
+                >
+                  <Typography variant="caption" fontWeight={700} color="#475569" display="block" sx={{ mb: 1 }}>
+                    {t('DEVELOPMENT DEMO CREDENTIALS (CLICK TO FILL)')}
+                  </Typography>
+                  <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                    <Chip
+                      size="small"
+                      clickable
+                      label="Parent: parent@xyraschool.edu"
+                      onClick={() => {
+                        setIdentifier('parent@xyraschool.edu');
+                        setPassword('Parent@2026');
+                        setError(null);
+                      }}
+                      sx={{ bgcolor: '#e0f2fe', color: '#0369a1', fontWeight: 600 }}
+                    />
+                    <Chip
+                      size="small"
+                      clickable
+                      label="Student: STU2026001"
+                      onClick={() => {
+                        setIdentifier('STU2026001');
+                        setPassword('Student@2026');
+                        setError(null);
+                      }}
+                      sx={{ bgcolor: '#d1fae5', color: '#065f46', fontWeight: 600 }}
+                    />
+                  </Box>
+                </Box>
+              </>
+            )}
 
             {/* Support Information */}
             <Box
               sx={{
                 mt: 2.5,
                 display: 'flex',
-                alignItems: 'center',
-                gap: 1,
+                flexDirection: 'column',
+                gap: 0.75,
                 color: '#64748b',
               }}
             >
-              <SupportIcon sx={{ fontSize: 18, color: '#0284c7' }} />
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <SupportIcon sx={{ fontSize: 18, color: schoolBranding?.primaryColor || '#0284c7' }} />
+                <Typography variant="caption">
+                  {t('Need access help? Contact School Helpdesk:')}{' '}
+                  <strong>{schoolBranding?.email || 'school-helpdesk@xyraschool.edu'}</strong>
+                  {schoolBranding?.phone ? (
+                    <>
+                      {' '}• <strong>{schoolBranding.phone}</strong>
+                    </>
+                  ) : null}
+                </Typography>
+              </Box>
               <Typography variant="caption">
-                {t('Need access help? Contact School Helpdesk:')}{' '}
-                <strong>support@xyraschool.edu</strong> • <strong>+91 80 4120 8899</strong>
+                {t('Have an admission registration link or tracking code?')}{' '}
+                <Link component="button" type="button" fontWeight={600} onClick={() => navigate('/portal/track')}>
+                  {t('Track Application')}
+                </Link>
               </Typography>
             </Box>
           </Paper>
@@ -657,6 +684,242 @@ export const PortalLoginPage: React.FC = () => {
           )}
         </DialogActions>
       </Dialog>
+    </Box>
+  );
+};
+
+export const ParentRegistrationPage: React.FC = () => {
+  const { token } = useParams<{ token?: string }>();
+  const navigate = useNavigate();
+  const { t } = useLanguage();
+
+  const [trackingInput, setTrackingInput] = useState(
+    () => new URLSearchParams(window.location.search).get('code') || ''
+  );
+  const [trackingResult, setTrackingResult] = useState<any | null>(null);
+  const [trackError, setTrackError] = useState<string | null>(null);
+  const [trackBusy, setTrackBusy] = useState(false);
+
+  const [meta, setMeta] = useState<any | null>(null);
+  const [metaError, setMetaError] = useState<string | null>(null);
+  const [metaLoading, setMetaLoading] = useState(Boolean(token));
+
+  const [studentName, setStudentName] = useState('');
+  const [targetClass, setTargetClass] = useState('');
+  const [dateOfBirth, setDateOfBirth] = useState('');
+  const [gender, setGender] = useState('Unspecified');
+  const [guardianName, setGuardianName] = useState('');
+  const [guardianPhone, setGuardianPhone] = useState('');
+  const [guardianEmail, setGuardianEmail] = useState('');
+  const [relationship, setRelationship] = useState('Parent');
+  const [addressLine, setAddressLine] = useState('');
+  const [notes, setNotes] = useState('');
+  const [submitBusy, setSubmitBusy] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submittedData, setSubmittedData] = useState<any | null>(null);
+
+  useEffect(() => {
+    if (!token) {
+      setMetaLoading(false);
+      return;
+    }
+    setMetaLoading(true);
+    portalApi
+      .getPublicRegistrationMeta(token)
+      .then((data) => {
+        setMeta(data);
+        if (data?.targetClass) setTargetClass(data.targetClass);
+      })
+      .catch((err: any) => {
+        setMetaError(err?.response?.data?.message || err?.message || 'Registration link unavailable');
+      })
+      .finally(() => setMetaLoading(false));
+  }, [token]);
+
+  const handleTrack = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setTrackError(null);
+    setTrackingResult(null);
+    if (!trackingInput.trim()) return;
+    setTrackBusy(true);
+    try {
+      const res = await portalApi.trackPublicRegistration(trackingInput.trim());
+      setTrackingResult(res);
+    } catch (err: any) {
+      setTrackError(err?.response?.data?.message || err?.message || 'Application not found');
+    } finally {
+      setTrackBusy(false);
+    }
+  };
+
+  const handleSubmitRegistration = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token) return;
+    setSubmitError(null);
+    setSubmitBusy(true);
+    try {
+      const result = await portalApi.submitPublicRegistration(token, {
+        studentName,
+        targetClass,
+        dateOfBirth: dateOfBirth || undefined,
+        gender,
+        guardianName,
+        guardianPhone,
+        guardianEmail: guardianEmail || undefined,
+        relationship,
+        address: addressLine ? { line1: addressLine } : {},
+        notes,
+      });
+      setSubmittedData(result);
+      if (result?.submission?.tracking_code) {
+        setTrackingInput(result.submission.tracking_code);
+      }
+    } catch (err: any) {
+      setSubmitError(err?.response?.data?.message || err?.message || 'Failed to submit registration');
+    } finally {
+      setSubmitBusy(false);
+    }
+  };
+
+  const branding = meta?.branding;
+
+  return (
+    <Box sx={{ minHeight: '100vh', bgcolor: '#f8fafc', py: { xs: 3, md: 5 }, px: 2 }}>
+      <Box sx={{ maxWidth: 680, mx: 'auto' }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 3 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+            <Box
+              sx={{
+                width: 40,
+                height: 40,
+                borderRadius: 2,
+                bgcolor: branding?.logoUrl ? '#fff' : (branding?.primaryColor || '#0284c7'),
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                overflow: 'hidden',
+              }}
+            >
+              {branding?.logoUrl ? (
+                <img src={branding.logoUrl} alt={branding.displayName} style={{ width: 34, height: 34, objectFit: 'contain' }} />
+              ) : (
+                <SchoolIcon sx={{ color: '#fff' }} />
+              )}
+            </Box>
+            <Box>
+              <Typography variant="subtitle1" fontWeight={700}>
+                {branding?.displayName || t('Parent Self-Registration')}
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                {token ? meta?.label || t('Parent Self-Registration') : t('Application Tracking')}
+              </Typography>
+            </Box>
+          </Box>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <LanguageSwitcher />
+            <Button size="small" onClick={() => navigate('/portal/login')}>
+              {t('Back')}
+            </Button>
+          </Box>
+        </Box>
+
+        {token ? (
+          <Paper elevation={0} sx={{ p: { xs: 2.5, sm: 3.5 }, borderRadius: 2.5, border: '1px solid #e2e8f0' }}>
+            {metaLoading ? (
+              <Box sx={{ py: 5, textAlign: 'center' }}><CircularProgress /></Box>
+            ) : metaError ? (
+              <Alert severity="error">{metaError}</Alert>
+            ) : submittedData ? (
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <Alert severity="success">
+                  Application submitted for verification. Keep your tracking code for status updates:
+                  <strong> {submittedData.submission?.tracking_code}</strong>
+                </Alert>
+                {submittedData.duplicateWarning && (
+                  <Alert severity="warning">
+                    A previous record with similar details was detected; admissions staff will verify before creating a new student record.
+                  </Alert>
+                )}
+                <Button variant="outlined" onClick={() => navigate('/portal/track')}>
+                  {t('Track Application')}
+                </Button>
+              </Box>
+            ) : (
+              <Box component="form" onSubmit={handleSubmitRegistration} sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <Typography variant="h6" fontWeight={700}>{t('Parent Self-Registration')}</Typography>
+                <Typography variant="body2" color="text.secondary">
+                  Submit admission details for school verification. Student records are activated only after administrator review.
+                </Typography>
+                {submitError && <Alert severity="error">{submitError}</Alert>}
+                <Grid container spacing={2}>
+                  <Grid item xs={12} sm={6}>
+                    <TextField required fullWidth size="small" label={t('Student Name')} value={studentName} onChange={(e) => setStudentName(e.target.value)} />
+                  </Grid>
+                  <Grid item xs={12} sm={6}>
+                    <TextField required fullWidth size="small" label={t('Class')} value={targetClass} onChange={(e) => setTargetClass(e.target.value)} placeholder="e.g. Class 6" />
+                  </Grid>
+                  <Grid item xs={12} sm={6}>
+                    <TextField fullWidth size="small" type="date" label={t('Date of Birth')} InputLabelProps={{ shrink: true }} value={dateOfBirth} onChange={(e) => setDateOfBirth(e.target.value)} />
+                  </Grid>
+                  <Grid item xs={12} sm={6}>
+                    <TextField select fullWidth size="small" label="Gender" SelectProps={{ native: true }} value={gender} onChange={(e) => setGender(e.target.value)}>
+                      <option value="Unspecified">Prefer not to say</option>
+                      <option value="Female">Female</option>
+                      <option value="Male">Male</option>
+                      <option value="Other">Other</option>
+                    </TextField>
+                  </Grid>
+                  <Grid item xs={12} sm={6}>
+                    <TextField required fullWidth size="small" label="Guardian Name" value={guardianName} onChange={(e) => setGuardianName(e.target.value)} />
+                  </Grid>
+                  <Grid item xs={12} sm={6}>
+                    <TextField required fullWidth size="small" label={t('Primary Parent / Guardian Phone')} value={guardianPhone} onChange={(e) => setGuardianPhone(e.target.value)} />
+                  </Grid>
+                  <Grid item xs={12} sm={6}>
+                    <TextField fullWidth size="small" type="email" label="Guardian Email" value={guardianEmail} onChange={(e) => setGuardianEmail(e.target.value)} />
+                  </Grid>
+                  <Grid item xs={12} sm={6}>
+                    <TextField fullWidth size="small" label="Relationship" value={relationship} onChange={(e) => setRelationship(e.target.value)} />
+                  </Grid>
+                  <Grid item xs={12}>
+                    <TextField fullWidth size="small" label={t('Address')} value={addressLine} onChange={(e) => setAddressLine(e.target.value)} />
+                  </Grid>
+                  <Grid item xs={12}>
+                    <TextField fullWidth size="small" multiline rows={2} label="Additional Notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
+                  </Grid>
+                </Grid>
+                <Button type="submit" variant="contained" disabled={submitBusy} sx={{ bgcolor: branding?.primaryColor || '#0284c7' }}>
+                  {submitBusy ? <CircularProgress size={22} color="inherit" /> : t('Submit Registration')}
+                </Button>
+              </Box>
+            )}
+          </Paper>
+        ) : (
+          <Paper elevation={0} sx={{ p: { xs: 2.5, sm: 3.5 }, borderRadius: 2.5, border: '1px solid #e2e8f0' }}>
+            <Typography variant="h6" fontWeight={700} gutterBottom>{t('Application Tracking')}</Typography>
+            <Box component="form" onSubmit={handleTrack} sx={{ display: 'flex', gap: 1.5, mb: 2, flexWrap: 'wrap' }}>
+              <TextField
+                size="small"
+                fullWidth
+                sx={{ flex: 1, minWidth: 220 }}
+                label="Tracking Code (e.g. REG-2026-...)"
+                value={trackingInput}
+                onChange={(e) => setTrackingInput(e.target.value)}
+              />
+              <Button type="submit" variant="contained" disabled={trackBusy} sx={{ bgcolor: '#0284c7' }}>
+                {t('Check Status')}
+              </Button>
+            </Box>
+            {trackError && <Alert severity="error" sx={{ mb: 2 }}>{trackError}</Alert>}
+            {trackingResult && (
+              <Alert severity={trackingResult.status === 'APPROVED' ? 'success' : trackingResult.status === 'REJECTED' ? 'error' : 'info'}>
+                <strong>{trackingResult.tracking_code}</strong> • {t('Status')}: <strong>{trackingResult.status}</strong> ({t('Class')}: {trackingResult.target_class})
+                {trackingResult.review_reason ? ` — ${trackingResult.review_reason}` : ''}
+              </Alert>
+            )}
+          </Paper>
+        )}
+      </Box>
     </Box>
   );
 };

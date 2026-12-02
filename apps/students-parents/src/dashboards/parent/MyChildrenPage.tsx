@@ -19,18 +19,19 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { usePortal } from '../../app/providers/PortalProvider';
 import { formatCurrencyINR } from '@xyratech/shared-utils/portalDataset';
-import { EmptyState, LoadingState, StatusBadge } from '@xyratech/shared-ui';
+import { EmptyState, LoadingState, StatusBadge, useLanguage } from '@xyratech/shared-ui';
 
 export const MyChildrenPage: React.FC = () => {
   const navigate = useNavigate();
   const { linkedChildren, selectedStudentId, selectChild, bundleLoading } = usePortal();
+  const { t } = useLanguage();
 
   if (bundleLoading && linkedChildren.length === 0) return <LoadingState lines={2} />;
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
       <Box>
-        <Typography variant="h5">My Children</Typography>
+        <Typography variant="h5">{t('My Children')}</Typography>
         <Typography variant="body2" color="text.secondary">
           Select a linked child to switch the active context across all Parent Portal pages.
         </Typography>
@@ -38,7 +39,7 @@ export const MyChildrenPage: React.FC = () => {
 
       {linkedChildren.length === 0 ? (
         <EmptyState
-          title="No Children Linked Yet"
+          title={t('No Children Linked Yet')}
           description="No students are currently linked to your parent account. Once school administration admits your ward and records your parent email or mobile, they will appear here automatically."
         />
       ) : (

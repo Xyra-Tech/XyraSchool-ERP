@@ -22,10 +22,11 @@ import {
 import { usePortal } from '../../app/providers/PortalProvider';
 import { formatDisplayDate } from '@xyratech/shared-utils/portalDataset';
 import { SchoolEventItem } from '@xyratech/shared-types/portal';
-import { EmptyState, ErrorState, LoadingState } from '@xyratech/shared-ui';
+import { EmptyState, ErrorState, LoadingState, useLanguage } from '@xyratech/shared-ui';
 
 export const SchoolEventsPage: React.FC = () => {
   const { bundle, bundleLoading, bundleError, refreshBundle } = usePortal();
+  const { t } = useLanguage();
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [selectedEvent, setSelectedEvent] = useState<SchoolEventItem | null>(null);
 
@@ -41,7 +42,7 @@ export const SchoolEventsPage: React.FC = () => {
   if (!bundle) {
     return (
       <EmptyState
-        title="No School Events Scheduled"
+        title={t('No School Events Scheduled')}
         description="No academic calendar events or school programmes scheduled at this time."
       />
     );
@@ -59,7 +60,7 @@ export const SchoolEventsPage: React.FC = () => {
         }}
       >
         <Box>
-          <Typography variant="h5">School Events & Academic Calendar</Typography>
+          <Typography variant="h5">{t('School Events & Academic Calendar')}</Typography>
           <Typography variant="body2" color="text.secondary">
             Upcoming examinations, parent-teacher meetings, cultural programs, and holidays
           </Typography>
@@ -68,12 +69,12 @@ export const SchoolEventsPage: React.FC = () => {
         <TextField
           select
           size="small"
-          label="Category"
+          label={t('Category')}
           value={categoryFilter}
           onChange={(e) => setCategoryFilter(e.target.value)}
           sx={{ minWidth: 180, bgcolor: '#ffffff' }}
         >
-          <MenuItem value="ALL">All Categories</MenuItem>
+          <MenuItem value="ALL">{t('All Categories')}</MenuItem>
           <MenuItem value="PTM">PTM</MenuItem>
           <MenuItem value="Examination">Examination</MenuItem>
           <MenuItem value="Academic">Academic</MenuItem>
@@ -84,7 +85,7 @@ export const SchoolEventsPage: React.FC = () => {
 
       {filtered.length === 0 ? (
         <EmptyState
-          title="No Scheduled Events"
+          title={t('No Scheduled Events')}
           description="No school events matched your selected category."
           icon={<EventIcon />}
         />

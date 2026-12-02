@@ -34,11 +34,12 @@ import {
   TransportRouteRecord,
 } from '@xyratech/shared-types/staff';
 import { formatCurrencyINR } from '@xyratech/shared-utils/portalDataset';
-import { AccessDeniedState, ErrorState, LoadingState, MetricCard, StatusBadge } from '@xyratech/shared-ui';
+import { AccessDeniedState, ErrorState, LoadingState, MetricCard, StatusBadge, useLanguage } from '@xyratech/shared-ui';
 import { useStaff } from '../../app/providers/StaffProvider';
 
 export const AdminFeesAndOpsPage: React.FC<{ mode: 'fees' | 'operations' }> = ({ mode }) => {
   const { user, notify } = useStaff();
+  const { t } = useLanguage();
   const [ledgers, setLedgers] = useState<FeeLedgerRow[]>([]);
   const [ops, setOps] = useState<{
     transportRoutes: TransportRouteRecord[];
@@ -110,7 +111,7 @@ export const AdminFeesAndOpsPage: React.FC<{ mode: 'fees' | 'operations' }> = ({
     return (
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
         <Box>
-          <Typography variant="h5">Fees & Finance Administration</Typography>
+          <Typography variant="h5">{t('Fees & Finance Administration')}</Typography>
           <Typography variant="body2" color="text.secondary">
             Manage central student fee ledgers, generate official receipts synced to Parent Portal, and process fee concessions
           </Typography>
@@ -121,9 +122,9 @@ export const AdminFeesAndOpsPage: React.FC<{ mode: 'fees' | 'operations' }> = ({
         </Alert>
 
         <Grid container spacing={2}>
-          <Grid item xs={12} sm={4}><MetricCard label="Total Annual Receivable" value={formatCurrencyINR(totalExpected)} subtext="Central fee structure" icon={<PayIcon />} tone="azure" /></Grid>
-          <Grid item xs={12} sm={4}><MetricCard label="Collected Revenue" value={formatCurrencyINR(totalPaid)} subtext="Verified receipts" icon={<PayIcon />} tone="emerald" /></Grid>
-          <Grid item xs={12} sm={4}><MetricCard label="Outstanding Balance" value={formatCurrencyINR(totalPending)} subtext="Pending installments" icon={<DiscountIcon />} tone={totalPending > 0 ? 'amber' : 'emerald'} /></Grid>
+          <Grid item xs={12} sm={4}><MetricCard label={t('Total Annual Receivable')} value={formatCurrencyINR(totalExpected)} subtext="Central fee structure" icon={<PayIcon />} tone="azure" /></Grid>
+          <Grid item xs={12} sm={4}><MetricCard label={t('Collected Revenue')} value={formatCurrencyINR(totalPaid)} subtext="Verified receipts" icon={<PayIcon />} tone="emerald" /></Grid>
+          <Grid item xs={12} sm={4}><MetricCard label={t('Outstanding Balance')} value={formatCurrencyINR(totalPending)} subtext="Pending installments" icon={<DiscountIcon />} tone={totalPending > 0 ? 'amber' : 'emerald'} /></Grid>
         </Grid>
 
         <Card>
@@ -133,13 +134,13 @@ export const AdminFeesAndOpsPage: React.FC<{ mode: 'fees' | 'operations' }> = ({
             <Table size="small">
               <TableHead sx={{ bgcolor: '#f8fafc' }}>
                 <TableRow>
-                  <TableCell sx={{ fontWeight: 600 }}>Student</TableCell>
-                  <TableCell sx={{ fontWeight: 600 }}>Class</TableCell>
-                  <TableCell sx={{ fontWeight: 600 }} align="right">Total</TableCell>
-                  <TableCell sx={{ fontWeight: 600 }} align="right">Paid</TableCell>
+                  <TableCell sx={{ fontWeight: 600 }}>{t('Student')}</TableCell>
+                  <TableCell sx={{ fontWeight: 600 }}>{t('Class')}</TableCell>
+                  <TableCell sx={{ fontWeight: 600 }} align="right">{t('Total')}</TableCell>
+                  <TableCell sx={{ fontWeight: 600 }} align="right">{t('Paid')}</TableCell>
                   <TableCell sx={{ fontWeight: 600 }} align="right">Balance</TableCell>
-                  <TableCell sx={{ fontWeight: 600 }}>Status</TableCell>
-                  <TableCell sx={{ fontWeight: 600 }} align="right">Finance Actions</TableCell>
+                  <TableCell sx={{ fontWeight: 600 }}>{t('Status')}</TableCell>
+                  <TableCell sx={{ fontWeight: 600 }} align="right">{t('Actions')}</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -147,7 +148,7 @@ export const AdminFeesAndOpsPage: React.FC<{ mode: 'fees' | 'operations' }> = ({
                   <TableRow key={r.studentId} hover>
                     <TableCell>
                       <Typography variant="body2" fontWeight={700}>{r.fullName}</Typography>
-                      <Typography variant="caption" color="text.secondary">{r.studentId} • Guardian: {r.parentName}</Typography>
+                      <Typography variant="caption" color="text.secondary">{r.studentId} • {t('Guardian')}: {r.parentName}</Typography>
                     </TableCell>
                     <TableCell>{r.classLabel}</TableCell>
                     <TableCell align="right">{formatCurrencyINR(r.totalFees)}</TableCell>
@@ -167,7 +168,7 @@ export const AdminFeesAndOpsPage: React.FC<{ mode: 'fees' | 'operations' }> = ({
                               }}
                               sx={{ bgcolor: '#0f766e' }}
                             >
-                              Collect Fee
+                              {t('Collect Fee')}
                             </Button>
                           )}
                           {r.pendingBalance > 0 && user.permissions.canApplyFeeDiscounts && (
@@ -179,7 +180,7 @@ export const AdminFeesAndOpsPage: React.FC<{ mode: 'fees' | 'operations' }> = ({
                                 setConcReason('');
                               }}
                             >
-                              Concession
+                              {t('Concession')}
                             </Button>
                           )}
                         </Box>

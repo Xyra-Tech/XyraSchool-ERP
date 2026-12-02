@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { useLanguage } from '@xyratech/shared-ui';
 import {
   clearStoredSession,
   portalApi,
@@ -293,6 +294,8 @@ export const PortalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [notify]
   );
 
+  const { bindUserLanguage } = useLanguage();
+
   useEffect(() => {
     if (!user) {
       setSchoolContext(null);
@@ -306,6 +309,35 @@ export const PortalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
     });
   }, [user]);
+
+  useEffect(() => {
+    if (!user) {
+      bindUserLanguage(null);
+      return;
+    }
+    const defaultLang =
+      schoolContext?.branding?.defaultLanguage === 'ta' || schoolContext?.branding?.defaultLanguage === 'en'
+        ? schoolContext.branding.defaultLanguage
+        : null;
+    bindUserLanguage({
+      userId: `portal:${user.id}`,
+      userPreferredLanguage: user.preferredLanguage || null,
+      schoolDefaultLanguage: defaultLang,
+      onPersist: async (language) => {
+        try {
+          await portalApi.updateLanguage(language);
+        } catch {
+          // Best-effort DB persistence
+        }
+        setSession((prev) => {
+          if (!prev) return prev;
+          const next = { ...prev, user: { ...prev.user, preferredLanguage: language } };
+          saveStoredSession(next);
+          return next;
+        });
+      },
+    });
+  }, [user?.id, user?.preferredLanguage, schoolContext?.branding?.defaultLanguage, bindUserLanguage]);
 
   const hasFeature = useCallback(
     (featureKey: string): boolean => {

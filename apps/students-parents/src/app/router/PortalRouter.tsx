@@ -7,7 +7,7 @@ import { PortalShell } from '../../layouts/PortalLayout/PortalShell';
 
 // The login screen and shell chrome stay in the entry chunk so first paint never
 // waits on a lazy chunk; every dashboard/module page below is code-split.
-import { PortalLoginPage } from '../../authentication/login/PortalLoginPage';
+import { PortalLoginPage, ParentRegistrationPage } from '../../authentication/login/PortalLoginPage';
 
 // ---------------------------------------------------------------------------
 // Route-level code splitting (one chunk per page/feature module).
@@ -118,6 +118,8 @@ export const PortalRouter: React.FC = () => (
         <Route path="/" element={<RootRedirect />} />
         <Route path="/portal" element={<RootRedirect />} />
         <Route path="/portal/login" element={<PortalLoginPage />} />
+        <Route path="/portal/register/:token" element={<ParentRegistrationPage />} />
+        <Route path="/portal/track" element={<ParentRegistrationPage />} />
 
         {/* Parent Portal */}
         <Route

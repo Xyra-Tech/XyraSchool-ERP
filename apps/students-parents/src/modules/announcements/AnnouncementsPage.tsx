@@ -15,10 +15,11 @@ import {
 } from '@mui/icons-material';
 import { usePortal } from '../../app/providers/PortalProvider';
 import { formatDateTime } from '@xyratech/shared-utils/portalDataset';
-import { EmptyState, ErrorState, LoadingState } from '@xyratech/shared-ui';
+import { EmptyState, ErrorState, LoadingState, useLanguage } from '@xyratech/shared-ui';
 
 export const AnnouncementsPage: React.FC = () => {
   const { bundle, bundleLoading, bundleError, refreshBundle, toggleAnnouncementRead } = usePortal();
+  const { t } = useLanguage();
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [readFilter, setReadFilter] = useState<'ALL' | 'UNREAD' | 'READ'>('ALL');
 
@@ -37,7 +38,7 @@ export const AnnouncementsPage: React.FC = () => {
   if (!bundle) {
     return (
       <EmptyState
-        title="No Announcements Found"
+        title={t('No Announcements Found')}
         description="No circulars or school announcements have been issued for your class section yet."
       />
     );
@@ -55,7 +56,7 @@ export const AnnouncementsPage: React.FC = () => {
         }}
       >
         <Box>
-          <Typography variant="h5">School Announcements</Typography>
+          <Typography variant="h5">{t('School Announcements')}</Typography>
           <Typography variant="body2" color="text.secondary">
             Official school circulars, examination notices, and campus updates
           </Typography>
@@ -65,12 +66,12 @@ export const AnnouncementsPage: React.FC = () => {
           <TextField
             select
             size="small"
-            label="Category"
+            label={t('Category')}
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
             sx={{ minWidth: 165, bgcolor: '#ffffff' }}
           >
-            <MenuItem value="ALL">All Categories</MenuItem>
+            <MenuItem value="ALL">{t('All Categories')}</MenuItem>
             <MenuItem value="School Notice">School Notice</MenuItem>
             <MenuItem value="Academic">Academic</MenuItem>
             <MenuItem value="Examination">Examination</MenuItem>
@@ -80,21 +81,21 @@ export const AnnouncementsPage: React.FC = () => {
           <TextField
             select
             size="small"
-            label="Status"
+            label={t('Status')}
             value={readFilter}
             onChange={(e) => setReadFilter(e.target.value as 'ALL' | 'UNREAD' | 'READ')}
             sx={{ minWidth: 140, bgcolor: '#ffffff' }}
           >
-            <MenuItem value="ALL">All</MenuItem>
-            <MenuItem value="UNREAD">Unread</MenuItem>
-            <MenuItem value="READ">Read</MenuItem>
+            <MenuItem value="ALL">{t('All')}</MenuItem>
+            <MenuItem value="UNREAD">{t('Unread')}</MenuItem>
+            <MenuItem value="READ">{t('Read')}</MenuItem>
           </TextField>
         </Box>
       </Box>
 
       {filtered.length === 0 ? (
         <EmptyState
-          title="No Announcements Found"
+          title={t('No Announcements Found')}
           description="All matching circulars have been filtered out."
           icon={<NoticeIcon />}
         />

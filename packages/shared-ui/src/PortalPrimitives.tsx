@@ -38,6 +38,17 @@ import {
 } from '@mui/icons-material';
 import { ExamResultRecord, PermittedStudentProfile } from '@xyratech/shared-types/portal';
 import { formatShortDate } from '@xyratech/shared-utils/portalDataset';
+import { useLanguage } from './i18n';
+
+export interface SchoolPrintBranding {
+  displayName?: string;
+  logoUrl?: string | null;
+  addressLine?: string;
+  city?: string;
+  phone?: string;
+  website?: string | null;
+  platformAttribution?: string;
+}
 
 // ------------------------------------------------------------------------------
 // Metric Card
@@ -70,7 +81,8 @@ export const MetricCard: React.FC<MetricCardProps> = ({
   tone = 'azure',
   onClick,
 }) => {
-  const t = TONE_STYLES[tone];
+  const { t } = useLanguage();
+  const toneStyle = TONE_STYLES[tone];
   return (
     <Card
       onClick={onClick}
@@ -96,13 +108,13 @@ export const MetricCard: React.FC<MetricCardProps> = ({
                 mb: 0.5,
               }}
             >
-              {label}
+              {t(label)}
             </Typography>
-            <Typography variant="h5" fontWeight={700} sx={{ color: t.val, mb: 0.25 }}>
+            <Typography variant="h5" fontWeight={700} sx={{ color: toneStyle.val, mb: 0.25 }}>
               {value}
             </Typography>
             <Typography variant="caption" color="#64748b">
-              {subtext}
+              {t(subtext)}
             </Typography>
           </Box>
           <Box
@@ -111,8 +123,8 @@ export const MetricCard: React.FC<MetricCardProps> = ({
               width: 38,
               height: 38,
               borderRadius: 2,
-              bgcolor: t.bg,
-              color: t.color,
+              bgcolor: toneStyle.bg,
+              color: toneStyle.color,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -156,18 +168,21 @@ export const StatusBadge: React.FC<{ status: string; size?: 'small' | 'medium' }
   status,
   size = 'small',
 }) => {
+  const { t } = useLanguage();
   const key = status.toUpperCase();
   const st = STATUS_STYLES[key] || {
     bg: '#f1f5f9',
     color: '#334155',
     icon: <PendingIcon sx={{ fontSize: 15 }} />,
   };
+  const titleCase = status.charAt(0).toUpperCase() + status.slice(1).toLowerCase();
+  const translatedLabel = t(status) !== status ? t(status) : t(titleCase) !== titleCase ? t(titleCase) : status;
 
   return (
     <Chip
       size={size}
       icon={st.icon}
-      label={status}
+      label={translatedLabel}
       sx={{
         bgcolor: st.bg,
         color: st.color,
@@ -221,6 +236,7 @@ export function PortalDataTable<T>({
   onRowClick,
   toolbarExtra,
 }: PortalDataTableProps<T>) {
+  const { t } = useLanguage();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('ALL');
   const [sortCol, setSortCol] = useState<string | null>(null);
@@ -277,7 +293,7 @@ export function PortalDataTable<T>({
             {searchText && (
               <TextField
                 size="small"
-                placeholder={searchPlaceholder}
+                placeholder={t(searchPlaceholder)}
                 value={search}
                 onChange={(e) => {
                   setSearch(e.target.value);
@@ -297,7 +313,7 @@ export function PortalDataTable<T>({
               <TextField
                 select
                 size="small"
-                label={filterLabel}
+                label={t(filterLabel)}
                 value={filter}
                 onChange={(e) => {
                   setFilter(e.target.value);
@@ -305,10 +321,10 @@ export function PortalDataTable<T>({
                 }}
                 sx={{ minWidth: { xs: '100%', sm: 165 }, bgcolor: '#ffffff' }}
               >
-                <MenuItem value="ALL">All</MenuItem>
+                <MenuItem value="ALL">{t('All')}</MenuItem>
                 {filterOptions.map((o) => (
                   <MenuItem key={o.value} value={o.value}>
-                    {o.label}
+                    {t(o.label)}
                   </MenuItem>
                 ))}
               </TextField>
@@ -351,10 +367,10 @@ export function PortalDataTable<T>({
                         }
                       }}
                     >
-                      {col.label}
+                      {t(col.label)}
                     </TableSortLabel>
                   ) : (
-                    col.label
+                    t(col.label)
                   )}
                 </TableCell>
               ))}
@@ -365,10 +381,10 @@ export function PortalDataTable<T>({
               <TableRow>
                 <TableCell colSpan={columns.length} sx={{ py: 5, textAlign: 'center' }}>
                   <Typography variant="subtitle2" fontWeight={600}>
-                    {emptyTitle}
+                    {t(emptyTitle)}
                   </Typography>
                   <Typography variant="caption" color="text.secondary">
-                    {emptyDescription}
+                    {t(emptyDescription)}
                   </Typography>
                 </TableCell>
               </TableRow>
@@ -404,6 +420,7 @@ export function PortalDataTable<T>({
             setPage(0);
           }}
           rowsPerPageOptions={[5, 8, 15, 25]}
+          labelRowsPerPage={t('Rows per page')}
         />
       )}
     </Box>
@@ -461,86 +478,100 @@ export const EmptyState: React.FC<{
 export const ErrorState: React.FC<{ message: string; onRetry?: () => void }> = ({
   message,
   onRetry,
-}) => (
-  <Alert
-    severity="error"
-    action={
-      onRetry ? (
-        <Button color="inherit" size="small" startIcon={<RetryIcon />} onClick={onRetry}>
-          Retry
-        </Button>
-      ) : undefined
-    }
-  >
-    {message}
-  </Alert>
-);
+}) => {
+  const { t } = useLanguage();
+  return (
+    <Alert
+      severity="error"
+      action={
+        onRetry ? (
+          <Button color="inherit" size="small" startIcon={<RetryIcon />} onClick={onRetry}>
+            {t('Retry')}
+          </Button>
+        ) : undefined
+      }
+    >
+      {t(message)}
+    </Alert>
+  );
+};
 
 export const AccessDeniedState: React.FC<{
   title?: string;
   message: string;
-}> = ({ title = 'Access Restricted', message }) => (
-  <Card>
-    <CardContent sx={{ py: 6, px: 3, textAlign: 'center', maxWidth: 500, mx: 'auto' }}>
-      <Box
-        sx={{
-          width: 52,
-          height: 52,
-          borderRadius: '50%',
-          bgcolor: '#fef2f2',
-          color: '#b91c1c',
-          display: 'inline-flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          mb: 2,
-        }}
-      >
-        <LockIcon />
-      </Box>
-      <Typography variant="h6" gutterBottom>
-        {title}
-      </Typography>
-      <Typography variant="body2" color="text.secondary">
-        {message}
-      </Typography>
-    </CardContent>
-  </Card>
-);
+}> = ({ title = 'Access Restricted', message }) => {
+  const { t } = useLanguage();
+  return (
+    <Card>
+      <CardContent sx={{ py: 6, px: 3, textAlign: 'center', maxWidth: 500, mx: 'auto' }}>
+        <Box
+          sx={{
+            width: 52,
+            height: 52,
+            borderRadius: '50%',
+            bgcolor: '#fef2f2',
+            color: '#b91c1c',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            mb: 2,
+          }}
+        >
+          <LockIcon />
+        </Box>
+        <Typography variant="h6" gutterBottom>
+          {t(title)}
+        </Typography>
+        <Typography variant="body2" color="text.secondary">
+          {t(message)}
+        </Typography>
+      </CardContent>
+    </Card>
+  );
+};
 
 // ------------------------------------------------------------------------------
-// Shared Report Card Preview & Download Modal
+// Shared Report Card Preview & Download Modal (School-Branded + Bilingual)
 // ------------------------------------------------------------------------------
 export const ReportCardDialog: React.FC<{
   open: boolean;
   exam: ExamResultRecord | null;
   student: PermittedStudentProfile;
+  branding?: SchoolPrintBranding | null;
   onClose: () => void;
   onDownloaded?: (examName: string) => void;
-}> = ({ open, exam, student, onClose, onDownloaded }) => {
+}> = ({ open, exam, student, branding, onClose, onDownloaded }) => {
+  const { t } = useLanguage();
   if (!exam) return null;
+
+  const schoolHeading = branding?.displayName || t('School Academic Report');
+  const attribution = branding?.platformAttribution || 'Powered by XyraTech School ERP';
 
   const handleDownload = () => {
     const lines = [
-      'XYRATECH PUBLIC ACADEMY — OFFICIAL REPORT CARD',
+      `${schoolHeading} — ${t('Report Card')}`,
+      branding?.addressLine ? `${branding.addressLine}${branding.city ? `, ${branding.city}` : ''}${branding.phone ? ` | ${branding.phone}` : ''}` : '',
       '======================================================',
-      `Student Name:    ${student.fullName}`,
-      `Admission No.:   ${student.admissionNumber} | Roll No.: ${student.rollNumber}`,
-      `Class & Section: ${student.className} - ${student.section} (${exam.academicYear})`,
-      `Examination:     ${exam.examName} (${formatShortDate(exam.examDate)})`,
+      `${t('Student Name')}:    ${student.fullName}`,
+      `${t('Admission Number')}: ${student.admissionNumber} | Roll No.: ${student.rollNumber}`,
+      `${t('Class')} & ${t('Section')}: ${student.className} - ${student.section} (${exam.academicYear})`,
+      `${t('Examination')}:     ${exam.examName} (${formatShortDate(exam.examDate)})`,
       '------------------------------------------------------',
       ...exam.subjects.map(
         (s) =>
-          `${s.subjectCode} | ${s.subjectName.padEnd(24)} | Theory ${s.theoryObtained}/${s.theoryMax} | Practical ${s.practicalObtained}/${s.practicalMax} | Total ${s.totalObtained}/${s.totalMax} | Grade ${s.grade}`
+          `${s.subjectCode} | ${s.subjectName.padEnd(24)} | ${t('Theory')} ${s.theoryObtained}/${s.theoryMax} | ${t('Practical')} ${s.practicalObtained}/${s.practicalMax} | ${t('Total')} ${s.totalObtained}/${s.totalMax} | ${t('Grade')} ${s.grade}`
       ),
       '------------------------------------------------------',
-      `Aggregate:       ${exam.obtainedMarks}/${exam.totalMarks} (${exam.percentage}% | Grade ${exam.grade})`,
+      `Aggregate:       ${exam.obtainedMarks}/${exam.totalMarks} (${exam.percentage}% | ${t('Grade')} ${exam.grade})`,
       `Result Status:   ${exam.resultStatus}${exam.classRank ? ` | Class Rank #${exam.classRank}` : ''}`,
-      `Teacher Remarks: ${exam.classTeacherRemarks}`,
+      `${t('CLASS TEACHER REMARKS')}: ${exam.classTeacherRemarks}`,
       '======================================================',
-      'Illustrative development report card export.',
-    ].join('\n');
+      attribution,
+    ]
+      .filter(Boolean)
+      .join('\n');
 
-    const blob = new Blob([lines], { type: 'text/plain;charset=utf-8' });
+    const blob = new Blob([`\uFEFF${lines}`], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -552,7 +583,7 @@ export const ReportCardDialog: React.FC<{
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
-      <DialogTitle fontWeight={700}>Report Card — {exam.examName}</DialogTitle>
+      <DialogTitle fontWeight={700}>{t('Report Card')} — {exam.examName}</DialogTitle>
       <DialogContent dividers>
         <Box
           sx={{
@@ -564,22 +595,31 @@ export const ReportCardDialog: React.FC<{
             mb: 2.5,
           }}
         >
-          <Box>
-            <Typography variant="subtitle1" fontWeight={700} color="#0284c7">
-              XYRATECH PUBLIC ACADEMY
-            </Typography>
-            <Typography variant="body2" fontWeight={600}>
-              {student.fullName} ({student.admissionNumber})
-            </Typography>
-            <Typography variant="caption" color="text.secondary">
-              {student.className} – Section {student.section} • Roll #{student.rollNumber} • AY{' '}
-              {exam.academicYear}
-            </Typography>
+          <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center' }}>
+            {branding?.logoUrl && (
+              <img
+                src={branding.logoUrl}
+                alt={schoolHeading}
+                style={{ width: 42, height: 42, objectFit: 'contain', borderRadius: 6 }}
+              />
+            )}
+            <Box>
+              <Typography variant="subtitle1" fontWeight={700} color="primary.main">
+                {schoolHeading}
+              </Typography>
+              <Typography variant="body2" fontWeight={600}>
+                {student.fullName} ({student.admissionNumber})
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                {student.className} – {t('Section')} {student.section} • Roll #{student.rollNumber} • AY{' '}
+                {exam.academicYear}
+              </Typography>
+            </Box>
           </Box>
           <Box sx={{ textAlign: { xs: 'left', sm: 'right' } }}>
             <StatusBadge status={exam.resultStatus} />
             <Typography variant="h6" fontWeight={700} color="#0f172a" sx={{ mt: 0.5 }}>
-              {exam.percentage}% (Grade {exam.grade})
+              {exam.percentage}% ({t('Grade')} {exam.grade})
             </Typography>
           </Box>
         </Box>
@@ -588,12 +628,12 @@ export const ReportCardDialog: React.FC<{
           <Table size="small">
             <TableHead sx={{ bgcolor: '#f8fafc' }}>
               <TableRow>
-                <TableCell sx={{ fontWeight: 600 }}>Subject</TableCell>
-                <TableCell align="right" sx={{ fontWeight: 600 }}>Theory</TableCell>
-                <TableCell align="right" sx={{ fontWeight: 600 }}>Practical</TableCell>
-                <TableCell align="right" sx={{ fontWeight: 600 }}>Total</TableCell>
-                <TableCell sx={{ fontWeight: 600 }}>Grade</TableCell>
-                <TableCell sx={{ fontWeight: 600 }}>Remarks</TableCell>
+                <TableCell sx={{ fontWeight: 600 }}>{t('Subject')}</TableCell>
+                <TableCell align="right" sx={{ fontWeight: 600 }}>{t('Theory')}</TableCell>
+                <TableCell align="right" sx={{ fontWeight: 600 }}>{t('Practical')}</TableCell>
+                <TableCell align="right" sx={{ fontWeight: 600 }}>{t('Total')}</TableCell>
+                <TableCell sx={{ fontWeight: 600 }}>{t('Grade')}</TableCell>
+                <TableCell sx={{ fontWeight: 600 }}>{t('Remarks')}</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -627,17 +667,20 @@ export const ReportCardDialog: React.FC<{
           }}
         >
           <Typography variant="caption" fontWeight={700} color="#475569" display="block">
-            CLASS TEACHER REMARKS
+            {t('CLASS TEACHER REMARKS')}
           </Typography>
           <Typography variant="body2">{exam.classTeacherRemarks}</Typography>
         </Box>
+        <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1.5, textAlign: 'right' }}>
+          {attribution}
+        </Typography>
       </DialogContent>
       <DialogActions sx={{ px: 2.5, py: 1.5 }}>
         <Button onClick={onClose} color="inherit">
-          Close
+          {t('Close')}
         </Button>
         <Button startIcon={<PrintIcon />} onClick={() => window.print()}>
-          Print
+          {t('Print')}
         </Button>
         <Button
           variant="contained"
@@ -645,7 +688,7 @@ export const ReportCardDialog: React.FC<{
           onClick={handleDownload}
           sx={{ bgcolor: '#0284c7' }}
         >
-          Download Report Card
+          {t('Download Report Card')}
         </Button>
       </DialogActions>
     </Dialog>

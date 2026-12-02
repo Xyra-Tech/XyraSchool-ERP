@@ -12,10 +12,11 @@ import {
 } from '@mui/material';
 import { TodayOutlined as TodayIcon } from '@mui/icons-material';
 import { usePortal } from '../../app/providers/PortalProvider';
-import { EmptyState, ErrorState, LoadingState } from '@xyratech/shared-ui';
+import { EmptyState, ErrorState, LoadingState, useLanguage } from '@xyratech/shared-ui';
 
 export const TimetablePage: React.FC = () => {
   const { bundle, bundleLoading, bundleError, refreshBundle } = usePortal();
+  const { t } = useLanguage();
   const [viewMode, setViewMode] = useState<'WEEKLY' | 'DAILY'>('WEEKLY');
 
   const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -29,7 +30,7 @@ export const TimetablePage: React.FC = () => {
   if (!bundle) {
     return (
       <EmptyState
-        title="No Timetable Published"
+        title={t('No Timetable Published')}
         description="No timetable has been published for your class section yet."
       />
     );
@@ -39,7 +40,7 @@ export const TimetablePage: React.FC = () => {
   if (timetable.length === 0) {
     return (
       <EmptyState
-        title="No Timetable Published"
+        title={t('No Timetable Published')}
         description="Class schedules will appear once assigned by the academic coordinator."
       />
     );
@@ -61,7 +62,7 @@ export const TimetablePage: React.FC = () => {
       >
         <Box>
           <Typography variant="h5">
-            Class Timetable — {student.className} {student.section}
+            {t('Timetable')} — {student.className} {student.section}
           </Typography>
           <Typography variant="body2" color="text.secondary">
             Weekly & daily period schedules with current-day highlighting
@@ -74,14 +75,14 @@ export const TimetablePage: React.FC = () => {
             onClick={() => setViewMode('WEEKLY')}
             sx={viewMode === 'WEEKLY' ? { bgcolor: '#0284c7' } : undefined}
           >
-            Weekly View
+            {t('Weekly View')}
           </Button>
           <Button
             variant={viewMode === 'DAILY' ? 'contained' : 'outlined'}
             onClick={() => setViewMode('DAILY')}
             sx={viewMode === 'DAILY' ? { bgcolor: '#0284c7' } : undefined}
           >
-            Daily View
+            {t('Daily View')}
           </Button>
         </ButtonGroup>
       </Box>

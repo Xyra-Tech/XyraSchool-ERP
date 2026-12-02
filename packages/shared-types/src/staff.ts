@@ -145,6 +145,7 @@ export interface StaffUser {
   schoolId: string;
   schoolName: string;
   schoolCode: string;
+  preferredLanguage?: 'en' | 'ta';
   academicYearId: string;
   academicYear: string;
   departmentId?: string;

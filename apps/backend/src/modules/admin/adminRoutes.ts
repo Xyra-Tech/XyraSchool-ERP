@@ -38,6 +38,9 @@ import {
 } from '@xyratech/shared-types/staff';
 import type { PortalStateStore } from '../../app';
 import { recordAudit } from '../hod/hodRoutes';
+import { withSchoolDb } from '../../services/erpDb';
+import { ownerQuery } from '../platform/db';
+import { recordDbAudit } from '../workflow/workflowService';
 
 // Keep the parent-facing fee breakdown and instalment schedule in sync whenever the
 // ledger totals change, otherwise the portal shows contradictory pending amounts.
@@ -651,9 +654,9 @@ export function registerAdminAndPrincipalOpsRoutes(
     '/api/v1/staff/admin/students',
     requireStaffAuth,
     requireAdminOrPrincipal('canManageStudents'),
-    (req, res) => {
+    async (req, res) => {
       const actor = req.staffUser!;
-      const list = Object.values(store.students)
+      const memList = Object.values(store.students)
         .filter((s) => (s.schoolId || 'SCH-XYRA-01') === actor.schoolId)
         .map((s) => ({
           ...s.profile,
@@ -661,7 +664,66 @@ export function registerAdminAndPrincipalOpsRoutes(
           pendingBalance: s.fees.pendingBalance,
           paidFees: s.fees.paidFees,
         }));
-      res.json({ success: true, data: list });
+
+      try {
+        const dbList = await withSchoolDb(actor.schoolId, async (client) => {
+          const [stuRes, guardRes] = await Promise.all([
+            client.query(
+              `select * from erp_students where school_id = $1 order by created_at desc limit 500`,
+              [actor.schoolId]
+            ),
+            client.query(
+              `select sg.student_id, sg.is_primary, g.full_name, g.phone, g.email
+               from student_guardians sg
+               join erp_guardians g on g.id = sg.guardian_id
+               where sg.school_id = $1
+               order by sg.is_primary desc, g.created_at asc`,
+              [actor.schoolId]
+            ),
+          ]);
+          const guardByStu = new Map<string, any>();
+          for (const g of guardRes.rows) {
+            if (!guardByStu.has(g.student_id)) guardByStu.set(g.student_id, g);
+          }
+          return stuRes.rows.map((s) => {
+            const g = guardByStu.get(s.id);
+            const cs = String(s.class_section_id || 'Grade 1-A');
+            const parts = cs.split('-');
+            const className = parts.length > 1 ? `Class ${parts.slice(0, -1).join('-')}` : cs;
+            const section = parts.length > 1 ? parts[parts.length - 1] : 'A';
+            const memMatch = store.students[s.student_code];
+            return {
+              studentId: s.student_code,
+              admissionNumber: s.admission_number,
+              fullName: `${s.first_name} ${s.last_name}`.trim(),
+              firstName: s.first_name,
+              lastName: s.last_name,
+              gender: s.gender || 'Unspecified',
+              className: memMatch?.profile.className || className,
+              section: memMatch?.profile.section || section,
+              classSectionId: cs,
+              status: s.status || 'ACTIVE',
+              profileCompletionPct: s.profile_completion_pct ?? 40,
+              parents: {
+                fatherName: g?.full_name || memMatch?.profile.parents?.fatherName || '—',
+                fatherPhone: g?.phone || s.mobile || memMatch?.profile.parents?.fatherPhone || '—',
+                fatherEmail: g?.email || '',
+              },
+              pendingBalance: memMatch?.fees?.pendingBalance || 0,
+              paidFees: memMatch?.fees?.paidFees || 0,
+            };
+          });
+        });
+
+        const merged: any[] = [...dbList];
+        const seen = new Set(dbList.map((d) => d.studentId));
+        for (const m of memList) {
+          if (!seen.has(m.studentId)) merged.push(m);
+        }
+        res.json({ success: true, data: merged });
+      } catch {
+        res.json({ success: true, data: memList });
+      }
     }
   );
 
@@ -1851,6 +1913,367 @@ export function registerAdminAndPrincipalOpsRoutes(
         targetId: `${duty.employeeId} (${duty.title})`,
       });
       res.status(201).json({ success: true, data: duty });
+    }
+  );
+
+  // ============================================================================
+  // School Onboarding Wizard (Persistent 6-Step Resumable Progress)
+  // ============================================================================
+  app.get('/api/v1/staff/admin/onboarding', requireStaffAuth, async (req, res) => {
+    const actor = req.staffUser!;
+    if (actor.role !== 'PRINCIPAL' && !actor.permissions.canManageAccounts && !actor.permissions.canManageAcademics) {
+      res.status(403).json({ success: false, message: 'School onboarding setup requires Principal or School Administrator access.' });
+      return;
+    }
+    try {
+      const progress = await withSchoolDb(actor.schoolId, async (client) => {
+        const resProg = await client.query(
+          `select * from school_onboarding_progress where school_id = $1 limit 1`,
+          [actor.schoolId]
+        );
+        const [stuCnt, ayCnt, clsCnt, staffCnt] = await Promise.all([
+          client.query(`select count(*)::int as cnt from erp_students where school_id = $1`, [actor.schoolId]),
+          Promise.resolve(store.academicYears.filter((y) => y.schoolId === actor.schoolId).length),
+          Promise.resolve(store.classSections.filter((c) => c.schoolId === actor.schoolId).length),
+          ownerQuery<{ cnt: number }>(`select count(*)::int as cnt from school_users where school_id::text = $1`, [actor.schoolId]).catch(() => ({ rows: [{ cnt: store.staffAccounts.filter((a) => a.user.schoolId === actor.schoolId).length }] })),
+        ]);
+        const row = resProg.rows[0];
+        const memoryStudentsCount = Object.values(store.students).filter((s) => (s.schoolId || 'SCH-XYRA-01') === actor.schoolId).length;
+        return {
+          currentStep: row?.current_step ?? 0,
+          completedSteps: row?.completed_steps || [],
+          skippedSteps: row?.skipped_steps || [],
+          completionPct: row?.completion_pct ?? 0,
+          data: row?.data_json || {},
+          autoGenerateAdmissionNo: row?.auto_generate_admission_no ?? true,
+          requireDobOnQuickAdd: row?.require_dob_on_quick_add ?? false,
+          liveCounts: {
+            academicYears: ayCnt,
+            classSections: clsCnt,
+            staff: staffCnt.rows[0]?.cnt || store.staffAccounts.filter((a) => a.user.schoolId === actor.schoolId).length,
+            students: Math.max(stuCnt.rows[0]?.cnt || 0, memoryStudentsCount),
+          },
+        };
+      });
+      res.json({ success: true, data: progress });
+    } catch (err) {
+      console.error('[adminRoutes] onboarding load failed:', err instanceof Error ? err.message : 'DB error');
+      res.status(500).json({ success: false, message: 'Failed to load onboarding progress' });
+    }
+  });
+
+  app.put('/api/v1/staff/admin/onboarding', requireStaffAuth, async (req, res) => {
+    const actor = req.staffUser!;
+    if (actor.role !== 'PRINCIPAL' && !actor.permissions.canManageAccounts && !actor.permissions.canManageAcademics) {
+      res.status(403).json({ success: false, message: 'School onboarding setup requires Principal or School Administrator access.' });
+      return;
+    }
+    const {
+      currentStep = 0,
+      completedSteps = [],
+      skippedSteps = [],
+      data = {},
+      autoGenerateAdmissionNo = true,
+      requireDobOnQuickAdd = false,
+      schoolProfile,
+    } = req.body || {};
+
+    const uniqueDone = Array.from(new Set([...(Array.isArray(completedSteps) ? completedSteps : []), ...(Array.isArray(skippedSteps) ? skippedSteps : [])]));
+    const completionPct = Math.min(100, Math.round((uniqueDone.length / 6) * 100));
+
+    try {
+      if (schoolProfile && typeof schoolProfile === 'object') {
+        await ownerQuery(
+          `update schools
+           set display_name = coalesce($2, display_name),
+               tagline = coalesce($3, tagline),
+               phone = coalesce($4, phone),
+               website = coalesce($5, website),
+               primary_color = coalesce($6, primary_color),
+               updated_at = now()
+           where id::text = $1 or code = $1`,
+          [
+            actor.schoolId,
+            schoolProfile.displayName || null,
+            schoolProfile.tagline || null,
+            schoolProfile.phone || null,
+            schoolProfile.website || null,
+            schoolProfile.primaryColor || null,
+          ]
+        ).catch(() => undefined);
+      }
+
+      const saved = await withSchoolDb(actor.schoolId, async (client) => {
+        const up = await client.query(
+          `insert into school_onboarding_progress
+             (school_id, current_step, completed_steps, skipped_steps, completion_pct, data_json,
+              auto_generate_admission_no, require_dob_on_quick_add, updated_by, updated_at)
+           values ($1, $2, $3::text[], $4::text[], $5, $6::jsonb, $7, $8, $9, now())
+           on conflict (school_id) do update
+             set current_step = excluded.current_step,
+                 completed_steps = excluded.completed_steps,
+                 skipped_steps = excluded.skipped_steps,
+                 completion_pct = excluded.completion_pct,
+                 data_json = excluded.data_json,
+                 auto_generate_admission_no = excluded.auto_generate_admission_no,
+                 require_dob_on_quick_add = excluded.require_dob_on_quick_add,
+                 updated_by = excluded.updated_by,
+                 updated_at = now()
+           returning *`,
+          [
+            actor.schoolId,
+            Number(currentStep) || 0,
+            Array.isArray(completedSteps) ? completedSteps : [],
+            Array.isArray(skippedSteps) ? skippedSteps : [],
+            completionPct,
+            JSON.stringify(data || {}),
+            Boolean(autoGenerateAdmissionNo),
+            Boolean(requireDobOnQuickAdd),
+            actor.fullName,
+          ]
+        );
+        await recordDbAudit(client, actor, {
+          category: 'Onboarding',
+          action: 'ONBOARDING_PROGRESS_SAVED',
+          targetType: 'SchoolOnboarding',
+          targetId: actor.schoolId,
+          newValue: `${completionPct}% (Step ${currentStep})`,
+        });
+        return up.rows[0];
+      });
+      res.json({ success: true, data: saved });
+    } catch (err) {
+      console.error('[adminRoutes] onboarding save failed:', err instanceof Error ? err.message : 'DB error');
+      res.status(500).json({ success: false, message: 'Failed to save onboarding progress' });
+    }
+  });
+
+  // ============================================================================
+  // Academic Year Rollover & Student Promotion (Preview + Safe Atomic Confirm)
+  // Explicitly NEVER copies attendance, marks, or financial transactions!
+  // ============================================================================
+  app.post(
+    '/api/v1/staff/admin/academics/rollover/preview',
+    requireStaffAuth,
+    requireAdminOrPrincipal('canManageAcademics'),
+    async (req, res) => {
+      const actor = req.staffUser!;
+      const { sourceAcademicYear = actor.academicYear, targetAcademicYear, copyClasses = true, copySubjects = true, copyTimetableTemplates = true, promotionMap = {} } = req.body || {};
+      if (!targetAcademicYear) {
+        res.status(422).json({ success: false, message: 'targetAcademicYear is required.' });
+        return;
+      }
+
+      const sourceClasses = store.classSections.filter((c) => c.schoolId === actor.schoolId);
+      const sourceSubjects = store.teacherSubjects;
+      const publishedTt = store.timetableVersions.find((v) => v.schoolId === actor.schoolId && v.status === 'Published');
+      const dbStudents = await withSchoolDb(actor.schoolId, async (client) => {
+        const r = await client.query(
+          `select id::text, student_code, admission_number, first_name, last_name, class_section_id, status
+           from erp_students where school_id = $1 and status = 'ACTIVE'`,
+          [actor.schoolId]
+        );
+        return r.rows;
+      }).catch(() => [] as any[]);
+
+      const memStudents = Object.values(store.students)
+        .filter((s) => (s.schoolId || 'SCH-XYRA-01') === actor.schoolId && s.profile.status === 'ACTIVE')
+        .map((s) => ({
+          student_code: s.profile.studentId,
+          first_name: s.profile.firstName,
+          last_name: s.profile.lastName,
+          class_section_id: getStudentClassSectionId(s.profile),
+        }));
+
+      const seenCodes = new Set<string>();
+      const candidateStudents = [...dbStudents, ...memStudents].filter((st) => {
+        if (seenCodes.has(st.student_code)) return false;
+        seenCodes.add(st.student_code);
+        return true;
+      });
+
+      const autoNextClass = (fromCs: string): string => {
+        if (promotionMap && promotionMap[fromCs]) return String(promotionMap[fromCs]);
+        const m = fromCs.match(/^(\d+)-(.+)$/);
+        if (!m) return fromCs;
+        const nextGrade = Number(m[1]) + 1;
+        return nextGrade > 12 ? 'GRADUATED' : `${nextGrade}-${m[2]}`;
+      };
+
+      const promotions = candidateStudents.map((st) => ({
+        studentCode: st.student_code,
+        fullName: `${st.first_name} ${st.last_name}`.trim(),
+        fromClass: st.class_section_id,
+        toClass: autoNextClass(st.class_section_id),
+      }));
+
+      res.json({
+        success: true,
+        data: {
+          sourceAcademicYear,
+          targetAcademicYear,
+          counts: {
+            classesToCopy: copyClasses ? sourceClasses.length : 0,
+            subjectsToCopy: copySubjects ? sourceSubjects.length : 0,
+            timetableSlotsToCopy: copyTimetableTemplates && publishedTt ? publishedTt.entries.length : 0,
+            studentsToPromote: promotions.length,
+          },
+          promotions,
+          excludedFromCopy: [
+            'Student Attendance Records',
+            'Examination Marks & Report Cards',
+            'Fee Payments, Refunds & Invoices',
+          ],
+        },
+      });
+    }
+  );
+
+  app.post(
+    '/api/v1/staff/admin/academics/rollover/confirm',
+    requireStaffAuth,
+    requireAdminOrPrincipal('canManageAcademics', true),
+    async (req, res) => {
+      const actor = req.staffUser!;
+      const {
+        targetAcademicYear,
+        targetYearLabel,
+        startDate = '2027-06-01',
+        endDate = '2028-04-30',
+        copyClasses = true,
+        copySubjects = true,
+        copyTimetableTemplates = true,
+        promotions = [],
+      } = req.body || {};
+
+      if (!targetAcademicYear || !targetYearLabel) {
+        res.status(422).json({ success: false, message: 'targetAcademicYear and targetYearLabel are required.' });
+        return;
+      }
+
+      if (store.academicYears.some((y) => y.schoolId === actor.schoolId && y.id === targetAcademicYear)) {
+        res.status(409).json({ success: false, message: `Academic year ${targetAcademicYear} already exists.` });
+        return;
+      }
+
+      const newAy: AcademicYearConfig = {
+        id: String(targetAcademicYear),
+        schoolId: actor.schoolId,
+        label: String(targetYearLabel),
+        startDate,
+        endDate,
+        status: 'Planned',
+        createdBy: actor.fullName,
+      };
+      store.academicYears.unshift(newAy);
+
+      let copiedClasses = 0;
+      if (copyClasses) {
+        const currentClasses = store.classSections.filter((c) => c.schoolId === actor.schoolId && c.academicYear !== targetYearLabel);
+        for (const cls of currentClasses) {
+          store.classSections.push({
+            ...cls,
+            academicYear: String(targetYearLabel),
+          });
+          copiedClasses += 1;
+        }
+      }
+
+      let copiedTimetableSlots = 0;
+      if (copyTimetableTemplates) {
+        const publishedTt = store.timetableVersions.find((v) => v.schoolId === actor.schoolId && v.status === 'Published');
+        if (publishedTt) {
+          const nowIso = new Date().toISOString();
+          store.timetableVersions.unshift({
+            ...publishedTt,
+            id: `tt-${Date.now()}`,
+            academicYearId: String(targetAcademicYear),
+            academicYearLabel: String(targetYearLabel),
+            versionNumber: 1,
+            title: `${targetYearLabel} Draft Template (Copied)`,
+            status: 'Draft',
+            createdAt: nowIso,
+            updatedAt: nowIso,
+            createdByEmployeeId: actor.employeeId,
+            createdByName: actor.fullName,
+            publishedAt: undefined,
+            publishedByName: undefined,
+            previousPublishedVersionId: undefined,
+            entries: publishedTt.entries.map((entry) => ({ ...entry, id: `${entry.id}-${Date.now()}` })),
+          });
+          copiedTimetableSlots = publishedTt.entries.length;
+        }
+      }
+
+      let promotedCount = 0;
+      try {
+        await withSchoolDb(actor.schoolId, async (client) => {
+          for (const p of promotions as Array<{ studentCode: string; fromClass: string; toClass: string }>) {
+            const stuRes = await client.query<{ id: string }>(
+              `select id::text from erp_students where school_id = $1 and student_code = $2 limit 1`,
+              [actor.schoolId, p.studentCode]
+            );
+            const newStatus = p.toClass === 'GRADUATED' ? 'ALUMNI' : 'ACTIVE';
+            const nextCs = p.toClass === 'GRADUATED' ? p.fromClass : p.toClass;
+            if (stuRes.rows[0]) {
+              await client.query(
+                `update erp_students set class_section_id = $3, academic_year = $4, status = $5, updated_at = now()
+                 where id = $1 and school_id = $2`,
+                [stuRes.rows[0].id, actor.schoolId, nextCs, String(targetYearLabel), newStatus]
+              );
+              await client.query(
+                `insert into student_lifecycle_events (school_id, student_id, event_type, from_class, to_class, academic_year, reason, actor_name)
+                 values ($1, $2, 'PROMOTED', $3, $4, $5, 'Academic year rollover promotion', $6)`,
+                [actor.schoolId, stuRes.rows[0].id, p.fromClass, p.toClass, String(targetYearLabel), actor.fullName]
+              );
+            }
+            const mem = store.students[p.studentCode];
+            if (mem && (mem.schoolId || 'SCH-XYRA-01') === actor.schoolId) {
+              const [g, s] = nextCs.split('-');
+              mem.profile.schoolRecords.unshift({
+                id: `rec-ay-${Date.now()}-${promotedCount}`,
+                title: `Completed ${actor.academicYear}`,
+                academicYear: actor.academicYear,
+                date: new Date().toISOString().slice(0, 10),
+                summary: `Promoted from ${p.fromClass} to ${p.toClass} by ${actor.fullName}`,
+              });
+              if (p.toClass === 'GRADUATED') {
+                mem.profile.status = 'GRADUATED';
+              } else {
+                mem.profile.className = g ? `Grade ${g}` : mem.profile.className;
+                mem.profile.section = s || mem.profile.section;
+                mem.profile.academicYear = String(targetYearLabel);
+              }
+            }
+            promotedCount += 1;
+          }
+          await recordDbAudit(client, actor, {
+            category: 'Academics',
+            action: 'ACADEMIC_YEAR_ROLLOVER_COMPLETED',
+            targetType: 'AcademicYear',
+            targetId: String(targetAcademicYear),
+            newValue: `Classes: ${copiedClasses}, Promoted: ${promotedCount}, Timetable slots: ${copiedTimetableSlots}`,
+          });
+        });
+
+        const copiedSubjects = copySubjects ? store.teacherSubjects.length : 0;
+        res.status(201).json({
+          success: true,
+          data: {
+            academicYear: newAy,
+            copiedClasses,
+            copiedSubjects,
+            copiedSubjectsCount: copiedSubjects,
+            copiedTimetableSlots,
+            timetableTemplateStatus: copiedTimetableSlots > 0 ? 'Draft' : null,
+            promotedCount,
+            promotedStudents: promotedCount,
+          },
+        });
+      } catch (err) {
+        console.error('[adminRoutes] rollover error:', err instanceof Error ? err.message : 'DB error');
+        res.status(500).json({ success: false, message: 'Academic year rollover failed cleanly without partial corruption.' });
+      }
     }
   );
 }

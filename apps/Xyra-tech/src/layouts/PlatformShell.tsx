@@ -27,6 +27,7 @@ import ReceiptLongRoundedIcon from '@mui/icons-material/ReceiptLongRounded';
 import MenuRoundedIcon from '@mui/icons-material/MenuRounded';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
 import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownRounded';
+import { LanguageSwitcher, useLanguage } from '@xyratech/shared-ui';
 import { SkipToContent, useDocumentTitle } from '@xyratech/shared-ui/a11y';
 import { Brand } from '../components/Brand';
 import { useAuth } from '../auth/AuthProvider';
@@ -49,6 +50,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { admin } = useAuth();
+  const { t } = useLanguage();
 
   const isActive = (path: string) =>
     path === '/' ? location.pathname === '/' : location.pathname.startsWith(path);
@@ -63,7 +65,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         variant="caption"
         sx={{ px: 3, pt: 1.6, pb: 1, color: 'rgba(255,255,255,0.38)', letterSpacing: 1.1, fontWeight: 700 }}
       >
-        PLATFORM
+        {t('PLATFORM')}
       </Typography>
 
       <List sx={{ px: 1.4, flex: 1 }}>
@@ -89,7 +91,10 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
               <ListItemIcon sx={{ minWidth: 38, color: active ? '#60a5fa' : 'rgba(255,255,255,0.48)' }}>
                 {item.icon}
               </ListItemIcon>
-              <ListItemText primary={item.label} primaryTypographyProps={{ fontSize: 14, fontWeight: 600 }} />
+              <ListItemText
+                primary={t(item.label)}
+                primaryTypographyProps={{ fontSize: 14, fontWeight: 600, sx: { whiteSpace: 'normal', lineHeight: 1.35 } }}
+              />
             </ListItemButton>
           );
         })}
@@ -130,10 +135,12 @@ export function PlatformShell() {
   const location = useLocation();
   const navigate = useNavigate();
   const { admin, logout } = useAuth();
+  const { t } = useLanguage();
 
-  const title =
+  const title = t(
     TITLES[location.pathname] ||
-    (location.pathname.startsWith('/schools/') ? 'School profile' : 'Platform Control');
+      (location.pathname.startsWith('/schools/') ? 'School profile' : 'Platform Control')
+  );
 
   useDocumentTitle(title, 'XyraTech Platform Control');
 
@@ -171,7 +178,9 @@ export function PlatformShell() {
               {title}
             </Typography>
 
-            <Tooltip title="Signed in as">
+            <LanguageSwitcher />
+
+            <Tooltip title={t('Signed in as')}>
               <Stack
                 direction="row"
                 spacing={1}
@@ -207,7 +216,7 @@ export function PlatformShell() {
             }}
           >
             <LogoutRoundedIcon fontSize="small" sx={{ mr: 1.2 }} />
-            Sign out
+            {t('Sign out')}
           </MenuItem>
         </Menu>
 

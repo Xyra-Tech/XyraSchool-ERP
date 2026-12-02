@@ -22,12 +22,14 @@ import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import AdminPanelSettingsRoundedIcon from '@mui/icons-material/AdminPanelSettingsRounded';
 import MarkEmailUnreadRoundedIcon from '@mui/icons-material/MarkEmailUnreadRounded';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
+import { useLanguage } from '@xyratech/shared-ui';
 import { api } from '../api';
 import type { DashboardData } from '../types';
 import { PageHeader, StatCard, actionLabel, formatDateTime } from '../components/shared';
 
 export function DashboardPage() {
   const navigate = useNavigate();
+  const { t } = useLanguage();
   const [data, setData] = useState<DashboardData | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -52,45 +54,45 @@ export function DashboardPage() {
 
   const totalSchools = Math.max(data.schools.total, 1);
   const statusRows = [
-    { label: 'Active', value: data.schools.active, color: '#059669' },
-    { label: 'Pending activation', value: data.schools.pending, color: '#d97706' },
-    { label: 'Suspended', value: data.schools.suspended, color: '#dc2626' },
-    { label: 'Archived', value: data.schools.archived, color: '#94a3b8' },
+    { label: t('Active'), value: data.schools.active, color: '#059669' },
+    { label: t('Pending activation'), value: data.schools.pending, color: '#d97706' },
+    { label: t('Suspended'), value: data.schools.suspended, color: '#dc2626' },
+    { label: t('Archived'), value: data.schools.archived, color: '#94a3b8' },
   ];
   const maxTrend = Math.max(1, ...data.trend.map((point) => point.total));
 
   return (
     <>
       <PageHeader
-        title="Platform overview"
-        subtitle="Every client school, subscription and privileged action in one place."
+        title={t('Platform overview')}
+        subtitle={t('Every client school, subscription and privileged action in one place.')}
         action={
           <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => navigate('/schools/new')}>
-            Register school
+            {t('Register school')}
           </Button>
         }
       />
 
       <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', xl: 'repeat(4, 1fr)' } }}>
-        <StatCard label="Client schools" value={data.schools.total} hint={`${data.schools.active} active`} icon={<SchoolRoundedIcon />} />
+        <StatCard label={t('Client schools')} value={data.schools.total} hint={`${data.schools.active} ${t('Active').toLowerCase()}`} icon={<SchoolRoundedIcon />} />
         <StatCard
-          label="Active subscriptions"
+          label={t('Active subscriptions')}
           value={data.subscriptions.active + data.subscriptions.trial}
-          hint={`${data.subscriptions.trial} on trial`}
+          hint={`${data.subscriptions.trial} ${t('Trial')}`}
           accent="#059669"
           icon={<CheckCircleRoundedIcon />}
         />
         <StatCard
-          label="School administrators"
+          label={t('School administrators')}
           value={data.users.schoolAdmins}
-          hint={`${data.users.schoolUsers} school users provisioned`}
+          hint={`${data.users.schoolUsers} ${t('Users')}`}
           accent="#4338ca"
           icon={<AdminPanelSettingsRoundedIcon />}
         />
         <StatCard
-          label="Pending invitations"
+          label={t('Pending invitations')}
           value={data.users.pendingInvitations}
-          hint="Awaiting administrator activation"
+          hint={t('Awaiting administrator activation')}
           accent="#d97706"
           icon={<MarkEmailUnreadRoundedIcon />}
         />
@@ -100,12 +102,12 @@ export function DashboardPage() {
         <Card sx={{ p: 2.8 }}>
           <Stack direction="row" justifyContent="space-between" alignItems="center">
             <Box>
-              <Typography variant="h6">School registrations</Typography>
+              <Typography variant="h6">{t('School registrations')}</Typography>
               <Typography variant="caption" color="text.secondary">
-                Last six months of tenant provisioning
+                {t('Last six months of tenant provisioning')}
               </Typography>
             </Box>
-            <Chip size="small" label={`${data.schools.total} total`} />
+            <Chip size="small" label={`${data.schools.total} ${t('Total')}`} />
           </Stack>
 
           {data.trend.length === 0 ? (
@@ -139,9 +141,9 @@ export function DashboardPage() {
         </Card>
 
         <Card sx={{ p: 2.8 }}>
-          <Typography variant="h6">Tenant status</Typography>
+          <Typography variant="h6">{t('Tenant status')}</Typography>
           <Typography variant="caption" color="text.secondary">
-            Provisioning lifecycle across all client schools
+            {t('Provisioning lifecycle across all client schools')}
           </Typography>
 
           <Stack spacing={2.2} sx={{ mt: 2.8 }}>
@@ -188,9 +190,9 @@ export function DashboardPage() {
       <Box sx={{ display: 'grid', gap: 2, mt: 2, gridTemplateColumns: { xs: '1fr', lg: '1.35fr 1fr' } }}>
         <Card>
           <Box sx={{ p: 2.6, pb: 1 }}>
-            <Typography variant="h6">Recent platform activity</Typography>
+            <Typography variant="h6">{t('Recent platform activity')}</Typography>
             <Typography variant="caption" color="text.secondary">
-              Read-only audit entries generated by the platform engine
+              {t('Read-only audit entries generated by the platform engine')}
             </Typography>
           </Box>
           {data.activities.length === 0 ? (
@@ -201,10 +203,10 @@ export function DashboardPage() {
             <Table size="small">
               <TableHead>
                 <TableRow>
-                  <TableCell>Action</TableCell>
-                  <TableCell>School</TableCell>
-                  <TableCell>Actor</TableCell>
-                  <TableCell align="right">When</TableCell>
+                  <TableCell>{t('Action')}</TableCell>
+                  <TableCell>{t('School')}</TableCell>
+                  <TableCell>{t('Actor')}</TableCell>
+                  <TableCell align="right">{t('When')}</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -238,9 +240,9 @@ export function DashboardPage() {
         </Card>
 
         <Card sx={{ p: 2.8 }}>
-          <Typography variant="h6">Plan mix</Typography>
+          <Typography variant="h6">{t('Plan mix')}</Typography>
           <Typography variant="caption" color="text.secondary">
-            Schools by subscription tier
+            {t('Schools by subscription tier')}
           </Typography>
           <Stack spacing={2} sx={{ mt: 2.6 }}>
             {data.plans.map((plan) => (
@@ -253,12 +255,12 @@ export function DashboardPage() {
                     {plan.code}
                   </Typography>
                 </Box>
-                <Chip size="small" label={`${plan.total} schools`} />
+                <Chip size="small" label={`${plan.total} ${t('Client schools').toLowerCase()}`} />
               </Stack>
             ))}
           </Stack>
           <Button size="small" sx={{ mt: 2.5 }} onClick={() => navigate('/schools')}>
-            View all client schools
+            {t('View all client schools')}
           </Button>
         </Card>
       </Box>

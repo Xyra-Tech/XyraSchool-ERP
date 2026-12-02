@@ -23,14 +23,15 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { AddOutlined as AddIcon, AssignmentIndOutlined as AssignIcon } from '@mui/icons-material';
+import { AddOutlined as AddIcon, AssignmentIndOutlined as AssignIcon, AutorenewOutlined as RolloverIcon } from '@mui/icons-material';
 import { staffApi } from '@xyratech/api-client/staff';
 import { StaffAssignmentRecord, StaffUser } from '@xyratech/shared-types/staff';
-import { AccessDeniedState, ErrorState, LoadingState, StatusBadge } from '@xyratech/shared-ui';
+import { AccessDeniedState, ErrorState, LoadingState, StatusBadge, useLanguage } from '@xyratech/shared-ui';
 import { useStaff } from '../../app/providers/StaffProvider';
 
 export const AdminStaffAndAcademicsPage: React.FC<{ mode: 'staff' | 'academics' }> = ({ mode }) => {
   const { user, notify } = useStaff();
+  const { t } = useLanguage();
   const [staffData, setStaffData] = useState<{
     staff: StaffUser[];
     assignments: StaffAssignmentRecord[];
@@ -68,6 +69,22 @@ export const AdminStaffAndAcademicsPage: React.FC<{ mode: 'staff' | 'academics' 
   const [subOpen, setSubOpen] = useState(false);
   const [subCode, setSubCode] = useState('CSC-804');
   const [subName, setSubName] = useState('Computer Science & AI');
+
+  // Academic Year Rollover Wizard State
+  const [rolloverOpen, setRolloverOpen] = useState(false);
+  const [rolloverForm, setRolloverForm] = useState({
+    sourceAcademicYear: '2026-2027 Academic Year',
+    targetAcademicYear: 'AY-2027-28',
+    targetYearLabel: '2027-2028 Academic Year',
+    startDate: '2027-06-01',
+    endDate: '2028-04-30',
+    copyClasses: true,
+    copySubjects: true,
+    copyTimetableTemplates: true,
+  });
+  const [rolloverPreview, setRolloverPreview] = useState<any | null>(null);
+  const [rolloverPromotions, setRolloverPromotions] = useState<Array<{ studentCode: string; fullName: string; fromClass: string; toClass: string }>>([]);
+  const [rolloverBusy, setRolloverBusy] = useState(false);
   const [subDept, setSubDept] = useState('Science');
 
   const load = useCallback(async () => {
@@ -313,6 +330,9 @@ export const AdminStaffAndAcademicsPage: React.FC<{ mode: 'staff' | 'academics' 
         </Box>
         {user?.role === 'ADMINISTRATIVE_STAFF' && (
           <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+            <Button size="small" variant="outlined" startIcon={<RolloverIcon />} onClick={() => { setRolloverPreview(null); setRolloverOpen(true); }}>
+              {t('Academic Year Rollover')}
+            </Button>
             <Button size="small" variant="outlined" startIcon={<AddIcon />} onClick={() => setAyOpen(true)}>Add Academic Year</Button>
             <Button size="small" variant="outlined" startIcon={<AddIcon />} onClick={() => setClsOpen(true)}>Add Class Section</Button>
             <Button size="small" variant="contained" startIcon={<AddIcon />} onClick={() => setSubOpen(true)} sx={{ bgcolor: '#0f766e' }}>Add Subject</Button>
@@ -502,6 +522,174 @@ export const AdminStaffAndAcademicsPage: React.FC<{ mode: 'staff' | 'academics' 
             <Button type="submit" variant="contained" sx={{ bgcolor: '#0f766e' }}>Save Subject</Button>
           </DialogActions>
         </Box>
+      </Dialog>
+
+      {/* Academic Year Rollover Wizard Dialog */}
+      <Dialog open={rolloverOpen} onClose={() => setRolloverOpen(false)} maxWidth="md" fullWidth>
+        <DialogTitle fontWeight={700}>{t('Academic Year Rollover')}</DialogTitle>
+        <DialogContent dividers sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <Alert severity="info">
+            Copies configured classes/sections, curriculum subjects, and a DRAFT timetable template to the new academic year and promotes eligible students.
+            Attendance records, exam marks, and fee transactions are never copied.
+          </Alert>
+          <Grid container spacing={1.5}>
+            <Grid item xs={12} sm={6}>
+              <TextField
+                fullWidth
+                size="small"
+                label="Target Academic Year ID"
+                value={rolloverForm.targetAcademicYear}
+                onChange={(e) => setRolloverForm({ ...rolloverForm, targetAcademicYear: e.target.value })}
+              />
+            </Grid>
+            <Grid item xs={12} sm={6}>
+              <TextField
+                fullWidth
+                size="small"
+                label="Target Display Label"
+                value={rolloverForm.targetYearLabel}
+                onChange={(e) => setRolloverForm({ ...rolloverForm, targetYearLabel: e.target.value })}
+              />
+            </Grid>
+            <Grid item xs={12} sm={6}>
+              <TextField
+                fullWidth
+                size="small"
+                type="date"
+                label="Start Date"
+                InputLabelProps={{ shrink: true }}
+                value={rolloverForm.startDate}
+                onChange={(e) => setRolloverForm({ ...rolloverForm, startDate: e.target.value })}
+              />
+            </Grid>
+            <Grid item xs={12} sm={6}>
+              <TextField
+                fullWidth
+                size="small"
+                type="date"
+                label="End Date"
+                InputLabelProps={{ shrink: true }}
+                value={rolloverForm.endDate}
+                onChange={(e) => setRolloverForm({ ...rolloverForm, endDate: e.target.value })}
+              />
+            </Grid>
+          </Grid>
+
+          <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
+            <FormControlLabel
+              control={<Checkbox checked={rolloverForm.copyClasses} onChange={(e) => setRolloverForm({ ...rolloverForm, copyClasses: e.target.checked })} />}
+              label="Copy classes & sections"
+            />
+            <FormControlLabel
+              control={<Checkbox checked={rolloverForm.copySubjects} onChange={(e) => setRolloverForm({ ...rolloverForm, copySubjects: e.target.checked })} />}
+              label="Copy subjects"
+            />
+            <FormControlLabel
+              control={<Checkbox checked={rolloverForm.copyTimetableTemplates} onChange={(e) => setRolloverForm({ ...rolloverForm, copyTimetableTemplates: e.target.checked })} />}
+              label="Copy published timetable as DRAFT"
+            />
+          </Box>
+
+          {rolloverPreview && (
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+              <Grid container spacing={1.5}>
+                <Grid item xs={6} sm={3}>
+                  <Chip label={`Classes: ${rolloverPreview.counts?.classesToCopy || 0}`} color="primary" variant="outlined" />
+                </Grid>
+                <Grid item xs={6} sm={3}>
+                  <Chip label={`Subjects: ${rolloverPreview.counts?.subjectsToCopy || 0}`} color="primary" variant="outlined" />
+                </Grid>
+                <Grid item xs={6} sm={3}>
+                  <Chip label={`DRAFT Timetable Slots: ${rolloverPreview.counts?.timetableSlotsToCopy || 0}`} color="info" variant="outlined" />
+                </Grid>
+                <Grid item xs={6} sm={3}>
+                  <Chip label={`Promotions: ${rolloverPromotions.length}`} color="success" variant="outlined" />
+                </Grid>
+              </Grid>
+              <Alert severity="warning" variant="outlined">
+                Excluded from copy: {(rolloverPreview.excludedFromCopy || []).join(' • ')}
+              </Alert>
+              {rolloverPromotions.length > 0 && (
+                <TableContainer sx={{ maxHeight: 240, border: '1px solid #e2e8f0', borderRadius: 1 }}>
+                  <Table size="small" stickyHeader>
+                    <TableHead>
+                      <TableRow>
+                        <TableCell>Student</TableCell>
+                        <TableCell>From Class</TableCell>
+                        <TableCell>Promote To (or GRADUATED)</TableCell>
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {rolloverPromotions.slice(0, 50).map((pr, idx) => (
+                        <TableRow key={pr.studentCode}>
+                          <TableCell>{pr.fullName} ({pr.studentCode})</TableCell>
+                          <TableCell>{pr.fromClass}</TableCell>
+                          <TableCell>
+                            <TextField
+                              size="small"
+                              value={pr.toClass}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setRolloverPromotions((prev) => prev.map((item, i) => (i === idx ? { ...item, toClass: val } : item)));
+                              }}
+                            />
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+              )}
+            </Box>
+          )}
+        </DialogContent>
+        <DialogActions sx={{ px: 2.5, py: 1.5 }}>
+          <Button onClick={() => setRolloverOpen(false)}>{t('Cancel')}</Button>
+          <Button
+            variant="outlined"
+            disabled={rolloverBusy}
+            onClick={async () => {
+              setRolloverBusy(true);
+              try {
+                const prev = await staffApi.previewAcademicRollover(rolloverForm);
+                setRolloverPreview(prev);
+                setRolloverPromotions(prev.promotions || []);
+              } catch (err: any) {
+                notify(err?.message || 'Rollover preview failed', 'error');
+              } finally {
+                setRolloverBusy(false);
+              }
+            }}
+          >
+            {t('Preview Rollover')}
+          </Button>
+          <Button
+            variant="contained"
+            color="success"
+            disabled={rolloverBusy || !rolloverPreview}
+            onClick={async () => {
+              setRolloverBusy(true);
+              try {
+                const res = await staffApi.confirmAcademicRollover({
+                  ...rolloverForm,
+                  promotions: rolloverPromotions,
+                });
+                notify(
+                  `Rollover complete: ${res.copiedClasses || 0} classes, ${res.copiedSubjects || 0} subjects, ${res.copiedTimetableSlots || 0} DRAFT timetable slots, ${res.promotedStudents || 0} students promoted.`,
+                  'success'
+                );
+                setRolloverOpen(false);
+                await load();
+              } catch (err: any) {
+                notify(err?.message || 'Rollover confirmation failed', 'error');
+              } finally {
+                setRolloverBusy(false);
+              }
+            }}
+          >
+            {t('Confirm Rollover')}
+          </Button>
+        </DialogActions>
       </Dialog>
     </Box>
   );

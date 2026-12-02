@@ -29,11 +29,12 @@ import {
 } from '@mui/icons-material';
 import { staffApi } from '@xyratech/api-client/staff';
 import { AdminDesignation, AdminManagedAccountSummary, StaffTopRole } from '@xyratech/shared-types/staff';
-import { AccessDeniedState, ErrorState, LoadingState, StatusBadge } from '@xyratech/shared-ui';
+import { AccessDeniedState, ErrorState, LoadingState, StatusBadge, useLanguage } from '@xyratech/shared-ui';
 import { useStaff } from '../../app/providers/StaffProvider';
 
 export const AdminAccountsPage: React.FC = () => {
   const { user, notify } = useStaff();
+  const { t } = useLanguage();
   const [accounts, setAccounts] = useState<AdminManagedAccountSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -179,14 +180,14 @@ export const AdminAccountsPage: React.FC = () => {
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1.5, alignItems: 'center' }}>
         <Box>
-          <Typography variant="h5">Account & Login Management</Typography>
+          <Typography variant="h5">{t('Account & Login Management')}</Typography>
           <Typography variant="body2" color="text.secondary">
             Provision Staff, Student & Parent logins, link multi-role accounts via Employee ID, manage status, and reset passwords
           </Typography>
         </Box>
         {user?.role === 'ADMINISTRATIVE_STAFF' && user.permissions.canManageAccounts && (
           <Button variant="contained" startIcon={<AddIcon />} onClick={() => setOpenCreate(true)} sx={{ bgcolor: '#0f766e' }}>
-            Create Login Account
+            {t('Create Login Account')}
           </Button>
         )}
       </Box>

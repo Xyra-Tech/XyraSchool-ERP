@@ -29,12 +29,14 @@ import {
   ReportCardDialog,
   StatusBadge,
   TableColumn,
+  useLanguage,
 } from '@xyratech/shared-ui';
 
 export const ExaminationsPage: React.FC<{
   mode?: 'examinations' | 'results' | 'progress' | 'report-cards';
 }> = ({ mode = 'examinations' }) => {
-  const { bundle, bundleLoading, bundleError, refreshBundle, notify } = usePortal();
+  const { t } = useLanguage();
+  const { bundle, bundleLoading, bundleError, refreshBundle, notify, schoolContext } = usePortal();
   const [selectedExamId, setSelectedExamId] = useState<string>('');
   const [reportModalExam, setReportModalExam] = useState<ExamResultRecord | null>(null);
 
@@ -310,6 +312,7 @@ export const ExaminationsPage: React.FC<{
         open={Boolean(reportModalExam)}
         exam={reportModalExam}
         student={bundle.student}
+        branding={schoolContext?.branding}
         onClose={() => setReportModalExam(null)}
         onDownloaded={(name) => notify(`Downloaded report card for ${name}.`, 'success')}
       />

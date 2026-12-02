@@ -25,11 +25,12 @@ import {
   ReplayOutlined as ReturnIcon,
 } from '@mui/icons-material';
 import { staffApi } from '@xyratech/api-client/staff';
-import { EmptyState, ErrorState, LoadingState, StatusBadge } from '@xyratech/shared-ui';
+import { EmptyState, ErrorState, LoadingState, StatusBadge, useLanguage } from '@xyratech/shared-ui';
 import { useStaff } from '../../app/providers/StaffProvider';
 
 export const MyWorkPage: React.FC = () => {
   const { notify } = useStaff();
+  const { t } = useLanguage();
   const [data, setData] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -141,13 +142,13 @@ export const MyWorkPage: React.FC = () => {
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1.5, alignItems: 'center' }}>
         <Box>
-          <Typography variant="h5">My Work & Central Approvals</Typography>
+          <Typography variant="h5">{t('My Work & Central Approvals')}</Typography>
           <Typography variant="body2" color="text.secondary">
             Unified inbox for approvals awaiting you, submitted requests, returned items, and immutable workflow history.
           </Typography>
         </Box>
         <Button variant="contained" startIcon={<AddIcon />} onClick={() => setNewOpen(true)}>
-          New Workflow Request
+          {t('New Workflow Request')}
         </Button>
       </Box>
 
@@ -156,14 +157,14 @@ export const MyWorkPage: React.FC = () => {
         <Tab label={`My Requests (${submittedByMe.length})`} />
         <Tab label={`Returned (${returnedToMe.length})`} />
         <Tab label={`Delegated (${delegatedTasks.length})`} />
-        <Tab label={`Completed (${completedByMe.length})`} />
-        <Tab label={`Rejected (${rejectedRequests.length})`} />
+        <Tab label={`${t('Completed')} (${completedByMe.length})`} />
+        <Tab label={`${t('Rejected')} (${rejectedRequests.length})`} />
       </Tabs>
 
       {tab === 0 && (
         pendingApprovals.length === 0 ? (
           <EmptyState
-            title="No Pending Approvals"
+            title={t('No Pending Approvals')}
             description="You have no workflow tasks awaiting your decision right now."
           />
         ) : (
@@ -184,7 +185,7 @@ export const MyWorkPage: React.FC = () => {
                   </Box>
                   <Stack direction="row" spacing={1}>
                     <Button size="small" startIcon={<HistoryIcon />} onClick={() => openDetail(task.instance_id)}>
-                      History
+                      {t('History')}
                     </Button>
                     <Button
                       size="small"
@@ -193,7 +194,7 @@ export const MyWorkPage: React.FC = () => {
                       startIcon={<ApproveIcon />}
                       onClick={() => setActModal({ open: true, task, action: 'APPROVE' })}
                     >
-                      Approve
+                      {t('Approve')}
                     </Button>
                     <Button
                       size="small"

@@ -150,67 +150,73 @@ const http = axios.create({
   timeout: 2500,
 });
 
-const initialAssign = createInitialTeacherAssignments(createCentralStudentRegistry());
-const initialAccountsList = createInitialStaffAccounts();
-const initialSalaryStructs = createInitialSalaryStructures(initialAccountsList);
-const initialPayRuns = createInitialPayrollRuns(initialSalaryStructs);
-const initialTimetablesMap = createDefaultTeacherTimetables();
-const initialCentralTt = createInitialTimetableData(initialAccountsList);
-const initialStudentsReg = createCentralStudentRegistry();
-const initialPubTt = initialCentralTt.versions.find((v) => v.status === 'Published');
-if (initialPubTt) {
-  syncPublishedTimetableToPortals({
-    version: initialPubTt,
-    staffAccounts: initialAccountsList,
+function buildOfflineStaffStore() {
+  const initialAssign = createInitialTeacherAssignments(createCentralStudentRegistry());
+  const initialAccountsList = createInitialStaffAccounts();
+  const initialSalaryStructs = createInitialSalaryStructures(initialAccountsList);
+  const initialPayRuns = createInitialPayrollRuns(initialSalaryStructs);
+  const initialTimetablesMap = createDefaultTeacherTimetables();
+  const initialCentralTt = createInitialTimetableData(initialAccountsList);
+  const initialStudentsReg = createCentralStudentRegistry();
+  const initialPubTt = initialCentralTt.versions.find((v) => v.status === 'Published');
+  if (initialPubTt) {
+    syncPublishedTimetableToPortals({
+      version: initialPubTt,
+      staffAccounts: initialAccountsList,
+      students: initialStudentsReg,
+      teacherTimetables: initialTimetablesMap,
+      substitutes: initialCentralTt.substitutes,
+    });
+  }
+
+  return {
+    accounts: initialAccountsList,
     students: initialStudentsReg,
-    teacherTimetables: initialTimetablesMap,
-    substitutes: initialCentralTt.substitutes,
-  });
+    events: createInitialEvents(),
+    announcements: createInitialStaffAnnouncements(),
+    subjects: createInitialTeacherSubjects(),
+    timetables: initialTimetablesMap,
+    classAttendance: createInitialClassAttendance(createCentralStudentRegistry()),
+    correctionRequests: createInitialCorrectionRequests(),
+    assignments: initialAssign.assignments,
+    submissions: initialAssign.submissions,
+    exams: buildInitialTeacherExams(createCentralStudentRegistry()),
+    resources: createInitialTeacherResources(),
+    notifications: createInitialTeacherNotifications(),
+    communications: createInitialTeacherCommunications(),
+    activities: createInitialTeacherActivities(),
+    staffAssignments: createInitialStaffAssignments(),
+    lessonPlans: createInitialLessonPlans(),
+    staffLeaveRequests: createInitialStaffLeaveRequests(),
+    teacherSelfAttendance: createInitialTeacherSelfAttendance(),
+    studentRemarks: createInitialStudentRemarks(),
+    disciplineRecommendations: createInitialDisciplineRecommendations(),
+    auditLogs: createInitialAuditLogs(),
+    approvalConfig: { ...DEFAULT_APPROVAL_CONFIG },
+    portalAccounts: createInitialPortalAccounts(),
+    academicYears: createInitialAcademicYears(),
+    classSections: createInitialClassSections(),
+    governanceApprovals: createInitialGovernanceApprovals(),
+    transportRoutes: createInitialTransportRoutes(),
+    libraryCatalog: createInitialLibraryCatalog(),
+    certificates: createInitialCertificates(),
+    salaryStructures: initialSalaryStructs,
+    recruitments: createInitialRecruitments(),
+    payrollRuns: initialPayRuns,
+    payslips: buildPayslipsFromApprovedRuns(initialPayRuns),
+    otherStaffDuties: createInitialOtherStaffDuties(),
+    otherStaffWorkReports: createInitialOtherStaffWorkReports(),
+    designationLogs: createInitialDesignationLogs(),
+    timetableVersions: initialCentralTt.versions,
+    periodSwapRequests: initialCentralTt.swapRequests,
+    substituteAssignments: initialCentralTt.substitutes,
+    resetChallenges: new Map<string, { userId: string; otp: string; verified: boolean }>(),
+  };
 }
 
-const offlineStaffStore = {
-  accounts: initialAccountsList,
-  students: initialStudentsReg,
-  events: createInitialEvents(),
-  announcements: createInitialStaffAnnouncements(),
-  subjects: createInitialTeacherSubjects(),
-  timetables: initialTimetablesMap,
-  classAttendance: createInitialClassAttendance(createCentralStudentRegistry()),
-  correctionRequests: createInitialCorrectionRequests(),
-  assignments: initialAssign.assignments,
-  submissions: initialAssign.submissions,
-  exams: buildInitialTeacherExams(createCentralStudentRegistry()),
-  resources: createInitialTeacherResources(),
-  notifications: createInitialTeacherNotifications(),
-  communications: createInitialTeacherCommunications(),
-  activities: createInitialTeacherActivities(),
-  staffAssignments: createInitialStaffAssignments(),
-  lessonPlans: createInitialLessonPlans(),
-  staffLeaveRequests: createInitialStaffLeaveRequests(),
-  teacherSelfAttendance: createInitialTeacherSelfAttendance(),
-  studentRemarks: createInitialStudentRemarks(),
-  disciplineRecommendations: createInitialDisciplineRecommendations(),
-  auditLogs: createInitialAuditLogs(),
-  approvalConfig: { ...DEFAULT_APPROVAL_CONFIG },
-  portalAccounts: createInitialPortalAccounts(),
-  academicYears: createInitialAcademicYears(),
-  classSections: createInitialClassSections(),
-  governanceApprovals: createInitialGovernanceApprovals(),
-  transportRoutes: createInitialTransportRoutes(),
-  libraryCatalog: createInitialLibraryCatalog(),
-  certificates: createInitialCertificates(),
-  salaryStructures: initialSalaryStructs,
-  recruitments: createInitialRecruitments(),
-  payrollRuns: initialPayRuns,
-  payslips: buildPayslipsFromApprovedRuns(initialPayRuns),
-  otherStaffDuties: createInitialOtherStaffDuties(),
-  otherStaffWorkReports: createInitialOtherStaffWorkReports(),
-  designationLogs: createInitialDesignationLogs(),
-  timetableVersions: initialCentralTt.versions,
-  periodSwapRequests: initialCentralTt.swapRequests,
-  substituteAssignments: initialCentralTt.substitutes,
-  resetChallenges: new Map<string, { userId: string; otp: string; verified: boolean }>(),
-};
+const offlineStaffStore = (import.meta.env.DEV ? buildOfflineStaffStore() : null) as ReturnType<
+  typeof buildOfflineStaffStore
+>;
 
 function getStoredSession(): StaffAuthSession | null {
   try {
@@ -279,12 +285,17 @@ http.interceptors.response.use(
   }
 );
 
+const ALLOW_OFFLINE_DEV_FALLBACK = import.meta.env.DEV;
+
 function isNetworkUnavailable(err: unknown): boolean {
+  if (!ALLOW_OFFLINE_DEV_FALLBACK) return false;
   if (!axios.isAxiosError(err)) return false;
+  if (err.response?.status === 503) return false;
   return (
     !err.response ||
     err.code === 'ECONNABORTED' ||
-    err.response.status >= 502 ||
+    err.response.status === 502 ||
+    err.response.status === 504 ||
     (err.response.status === 500 && !err.response.data?.message)
   );
 }
@@ -2702,6 +2713,190 @@ export const staffApi = {
       return res.data.data;
     } catch (err) {
       throwApiError(err, 'Failed to update school branding');
+    }
+  },
+
+  async updateLanguage(language: 'en' | 'ta'): Promise<{ preferredLanguage: 'en' | 'ta' }> {
+    try {
+      const res = await http.patch('/account/language', { language });
+      return res.data.data;
+    } catch {
+      return { preferredLanguage: language };
+    }
+  },
+
+  // --------------------------------------------------------------------------
+  // School Onboarding Wizard & Academic Year Rollover
+  // --------------------------------------------------------------------------
+  async getOnboarding() {
+    try {
+      const res = await http.get('/admin/onboarding');
+      return res.data.data;
+    } catch (err) {
+      throwApiError(err, 'Failed to load school onboarding progress');
+    }
+  },
+
+  async saveOnboarding(payload: Record<string, unknown>) {
+    try {
+      const res = await http.put('/admin/onboarding', payload);
+      return res.data.data;
+    } catch (err) {
+      throwApiError(err, 'Failed to save onboarding progress');
+    }
+  },
+
+  async previewAcademicRollover(payload: Record<string, unknown>) {
+    try {
+      const res = await http.post('/admin/academics/rollover/preview', payload);
+      return res.data.data;
+    } catch (err) {
+      throwApiError(err, 'Failed to preview academic year rollover');
+    }
+  },
+
+  async confirmAcademicRollover(payload: Record<string, unknown>) {
+    try {
+      const res = await http.post('/admin/academics/rollover/confirm', payload);
+      return res.data.data;
+    } catch (err) {
+      throwApiError(err, 'Failed to confirm academic year rollover');
+    }
+  },
+
+  // --------------------------------------------------------------------------
+  // Smart Data Entry: Quick Add, Sections, Guardians, Missing Tracker, Bulk Import, OCR, Parent Reg
+  // --------------------------------------------------------------------------
+  async quickAddStudent(payload: Record<string, unknown>) {
+    try {
+      const res = await http.post('/students/quick-add', payload);
+      return res.data.data;
+    } catch (err) {
+      throwApiError(err, 'Quick Add student failed');
+    }
+  },
+
+  async searchGuardians(q: string) {
+    try {
+      const res = await http.get(`/students/guardians/search?q=${encodeURIComponent(q)}`);
+      return res.data.data as any[];
+    } catch (err) {
+      throwApiError(err, 'Failed to search guardians');
+    }
+  },
+
+  async linkStudentGuardian(studentCode: string, payload: Record<string, unknown>) {
+    try {
+      const res = await http.post(`/students/${encodeURIComponent(studentCode)}/guardians`, payload);
+      return res.data.data;
+    } catch (err) {
+      throwApiError(err, 'Failed to link guardian');
+    }
+  },
+
+  async getStudentDirectoryStatus(filter = 'ALL') {
+    try {
+      const res = await http.get(`/students/directory-status?filter=${encodeURIComponent(filter)}`);
+      return res.data.data as { students: any[]; summary: any };
+    } catch (err) {
+      throwApiError(err, 'Failed to load profile completeness tracker');
+    }
+  },
+
+  async getStudent360(studentCode: string) {
+    try {
+      const res = await http.get(`/students/360/${encodeURIComponent(studentCode)}`);
+      return res.data.data;
+    } catch (err) {
+      throwApiError(err, 'Failed to load student 360 profile');
+    }
+  },
+
+  async updateStudentSection(studentCode: string, sectionKey: string, payload: Record<string, unknown>) {
+    try {
+      const res = await http.patch(`/students/360/${encodeURIComponent(studentCode)}/sections/${encodeURIComponent(sectionKey)}`, payload);
+      return res.data.data;
+    } catch (err) {
+      throwApiError(err, 'Failed to update student profile section');
+    }
+  },
+
+  async addStudentDocument(studentCode: string, payload: Record<string, unknown>) {
+    try {
+      const res = await http.post(`/students/360/${encodeURIComponent(studentCode)}/documents`, payload);
+      return res.data.data;
+    } catch (err) {
+      throwApiError(err, 'Failed to upload student document');
+    }
+  },
+
+  async sendMissingProfileReminders(studentCodes: string[], message?: string) {
+    try {
+      const res = await http.post('/students/missing-reminders', { studentCodes, message });
+      return res.data.data as { remindedCount: number };
+    } catch (err) {
+      throwApiError(err, 'Failed to dispatch reminders');
+    }
+  },
+
+  async downloadBulkImportTemplate(format: 'csv' | 'xlsx'): Promise<Blob> {
+    const res = await http.get(`/admissions/bulk-import/template?format=${format}`, {
+      responseType: 'blob',
+    });
+    return res.data as Blob;
+  },
+
+  async previewBulkImport(payload: Record<string, unknown>) {
+    try {
+      const res = await http.post('/admissions/bulk-import/preview', payload);
+      return res.data.data;
+    } catch (err) {
+      throwApiError(err, 'Failed to preview bulk import file');
+    }
+  },
+
+  async commitBulkImport(payload: Record<string, unknown>) {
+    try {
+      const res = await http.post('/admissions/bulk-import/commit', payload);
+      return res.data.data;
+    } catch (err) {
+      throwApiError(err, 'Failed to commit bulk import');
+    }
+  },
+
+  async extractOcrDocument(payload: { fileName: string; mimeType: string; extractedText?: string }) {
+    try {
+      const res = await http.post('/admissions/ocr-extract', payload);
+      return res.data.data;
+    } catch (err) {
+      throwApiError(err, 'OCR extraction request failed');
+    }
+  },
+
+  async createRegistrationLink(payload: Record<string, unknown>) {
+    try {
+      const res = await http.post('/admissions/registration-links', payload);
+      return res.data.data;
+    } catch (err) {
+      throwApiError(err, 'Failed to create parent registration link');
+    }
+  },
+
+  async getRegistrationLinksAndSubmissions() {
+    try {
+      const res = await http.get('/admissions/registration-links');
+      return res.data.data as { links: any[]; submissions: any[] };
+    } catch (err) {
+      throwApiError(err, 'Failed to load parent registration submissions');
+    }
+  },
+
+  async reviewRegistrationSubmission(id: string, payload: { decision: 'APPROVE' | 'REJECT'; reason?: string; classSectionId?: string }) {
+    try {
+      const res = await http.post(`/admissions/registration-submissions/${encodeURIComponent(id)}/review`, payload);
+      return res.data.data;
+    } catch (err) {
+      throwApiError(err, 'Failed to review parent registration');
     }
   },
 };

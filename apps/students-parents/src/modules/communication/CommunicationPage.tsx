@@ -29,10 +29,12 @@ import {
   PortalDataTable,
   StatusBadge,
   TableColumn,
+  useLanguage,
 } from '@xyratech/shared-ui';
 
 export const CommunicationPage: React.FC = () => {
   const { user, bundle, bundleLoading, bundleError, refreshBundle, sendParentMessage } = usePortal();
+  const { t } = useLanguage();
   const [composeOpen, setComposeOpen] = useState(false);
   const [recipient, setRecipient] = useState('');
   const [subject, setSubject] = useState('');
@@ -44,7 +46,7 @@ export const CommunicationPage: React.FC = () => {
   if (user?.role !== 'PARENT') {
     return (
       <AccessDeniedState
-        title="Parent-Teacher Communication Restricted"
+        title={t('Parent-Teacher Communication Restricted')}
         message="Parent-teacher messaging and formal school correspondence logs are restricted to Parent accounts."
       />
     );
@@ -55,7 +57,7 @@ export const CommunicationPage: React.FC = () => {
   if (!bundle) {
     return (
       <EmptyState
-        title="No Communication Thread Available"
+        title={t('No Communication Thread Available')}
         description="No linked student found. Parent-teacher messaging activates once your ward is enrolled."
       />
     );

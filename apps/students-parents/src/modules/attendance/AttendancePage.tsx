@@ -28,6 +28,7 @@ import {
   MetricCard,
   PortalDataTable,
   TableColumn,
+  useLanguage,
 } from '@xyratech/shared-ui';
 
 const DAY_STYLE: Record<
@@ -44,6 +45,7 @@ const DAY_STYLE: Record<
 
 export const AttendancePage: React.FC = () => {
   const { bundle, bundleLoading, bundleError, refreshBundle } = usePortal();
+  const { t, language } = useLanguage();
 
   const years = useMemo(() => {
     if (!bundle) return ['2026–2027'];
@@ -104,15 +106,16 @@ export const AttendancePage: React.FC = () => {
   if (!bundle) {
     return (
       <EmptyState
-        title="No Attendance Data Available"
+        title={t('No Attendance Data Available')}
         description="No attendance records found for this account yet. Attendance will update in real time as daily roll calls are recorded by class teachers."
       />
     );
   }
 
+  const locale = language === 'ta' ? 'ta-IN' : 'en-IN';
   const formatMonth = (ym: string) => {
     const [y, m] = ym.split('-').map(Number);
-    return new Date(y, m - 1, 1).toLocaleDateString('en-IN', {
+    return new Date(y, m - 1, 1).toLocaleDateString(locale, {
       month: 'long',
       year: 'numeric',
     });
@@ -121,39 +124,39 @@ export const AttendancePage: React.FC = () => {
   const columns: TableColumn<AttendanceEntry>[] = [
     {
       id: 'date',
-      label: 'Date',
+      label: t('Date'),
       sortValue: (r) => r.date,
       render: (r) => <Typography variant="body2" fontWeight={600}>{formatShortDate(r.date)}</Typography>,
     },
     {
       id: 'day',
       label: 'Day',
-      render: (r) => new Date(r.date).toLocaleDateString('en-IN', { weekday: 'short' }),
+      render: (r) => new Date(r.date).toLocaleDateString(locale, { weekday: 'short' }),
     },
     {
       id: 'status',
-      label: 'Status',
+      label: t('Status'),
       sortValue: (r) => r.status,
       render: (r) => {
         const st = DAY_STYLE[r.status];
         return (
           <Chip
             size="small"
-            label={`${st.label} (${st.short})`}
+            label={`${t(st.label)} (${st.short})`}
             sx={{ bgcolor: st.bg, color: st.color, fontWeight: 600, border: `1px solid ${st.border}` }}
           />
         );
       },
     },
-    { id: 'checkInTime', label: 'Check-In', render: (r) => r.checkInTime || '—' },
-    { id: 'remarks', label: 'Notes / Reason', render: (r) => r.remarks || '—' },
-    { id: 'recordedBy', label: 'Recorded By', render: (r) => r.recordedBy },
+    { id: 'checkInTime', label: t('Check-In'), render: (r) => r.checkInTime || '—' },
+    { id: 'remarks', label: t('Notes / Reason'), render: (r) => r.remarks || '—' },
+    { id: 'recordedBy', label: t('Recorded By'), render: (r) => r.recordedBy },
   ];
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
       <Box>
-        <Typography variant="h5">Attendance — {bundle.student.fullName}</Typography>
+        <Typography variant="h5">{t('Attendance')} — {bundle.student.fullName}</Typography>
         <Typography variant="body2" color="text.secondary">
           Monthly attendance calendar, summary metrics, and daily attendance log
         </Typography>
@@ -163,7 +166,7 @@ export const AttendancePage: React.FC = () => {
       <Grid container spacing={2}>
         <Grid item xs={12} sm={6} md={3}>
           <MetricCard
-            label="Attendance Percentage"
+            label={t('Attendance Percentage')}
             value={`${yearStats.percentage}%`}
             subtext={`AY ${activeYear} (${yearStats.workingDays} working days)`}
             icon={<PercentIcon fontSize="small" />}
@@ -172,25 +175,25 @@ export const AttendancePage: React.FC = () => {
         </Grid>
         <Grid item xs={12} sm={6} md={3}>
           <MetricCard
-            label="Present Days"
+            label={t('Present Days')}
             value={yearStats.presentDays}
-            subtext={`${monthStats.presentDays} present in ${formatMonth(activeMonth)}`}
+            subtext={`${monthStats.presentDays} ${t('Present').toLowerCase()} — ${formatMonth(activeMonth)}`}
             icon={<PresentIcon fontSize="small" />}
             tone="azure"
           />
         </Grid>
         <Grid item xs={12} sm={6} md={3}>
           <MetricCard
-            label="Absent Days"
+            label={t('Absent Days')}
             value={yearStats.absentDays}
-            subtext={`${monthStats.absentDays} absent this month`}
+            subtext={`${monthStats.absentDays} ${t('Absent').toLowerCase()}`}
             icon={<AbsentIcon fontSize="small" />}
             tone={yearStats.absentDays > 8 ? 'rose' : 'amber'}
           />
         </Grid>
         <Grid item xs={12} sm={6} md={3}>
           <MetricCard
-            label="Leave Days"
+            label={t('Leave Days')}
             value={yearStats.leaveDays}
             subtext={`${yearStats.lateDays} late • ${yearStats.halfDays} half-day`}
             icon={<LeaveIcon fontSize="small" />}

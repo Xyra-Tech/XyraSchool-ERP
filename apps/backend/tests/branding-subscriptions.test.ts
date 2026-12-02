@@ -1,9 +1,12 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { createPortalApp } from '../src/app';
 import { createPlatformApp } from '../src/modules/platform/app';
 import { ownerQuery } from '../src/modules/platform/db';
 import { hashPassword, randomToken, sha256 } from '../src/modules/platform/security';
+import { resolveSchoolEntitlements } from '../src/services/entitlementService';
 
 describe('School Branding, Subscription Entitlements & Billing', () => {
   const app = createPortalApp();
@@ -124,6 +127,158 @@ describe('School Branding, Subscription Entitlements & Billing', () => {
         .set('Authorization', `Bearer ${staffToken}`);
       expect(reactivatedCtx.body.data.subscription.status).toBe('ACTIVE');
     } finally {
+      await ownerQuery(`delete from platform_sessions where token_hash = $1`, [sha256(platToken)]);
+      await ownerQuery(`delete from school_sessions where school_id = $1`, [schoolId]);
+      await ownerQuery(`delete from schools where id = $1`, [schoolId]);
+    }
+  });
+
+  it('enforces fail-closed entitlements, role-based restrictions, trust/group hierarchy, overdue read-only mode, and Tamil dictionary integrity', async () => {
+    // 1. Fail-closed missing school check
+    const missingSchool = await resolveSchoolEntitlements('NON-EXISTENT-SCHOOL-99999', 'TEACHER', {
+      allowFixtureFallback: false,
+    });
+    expect(missingSchool.ok).toBe(false);
+    if (!missingSchool.ok) {
+      expect(missingSchool.code).toBe('SCHOOL_NOT_FOUND');
+    }
+
+    const adminRes = await ownerQuery<{ id: string }>(
+      `select id::text from platform_admins where is_active = true limit 1`
+    );
+    const adminId = adminRes.rows[0].id;
+    const platToken = randomToken();
+    await ownerQuery(
+      `insert into platform_sessions (admin_id, token_hash, expires_at) values ($1, $2, now() + interval '1 hour')`,
+      [adminId, sha256(platToken)]
+    );
+
+    const ts = Date.now();
+    const code = `TR-${ts}`;
+    const emailPrincipal = `principal.${ts}@trustschool.edu`;
+    const emailTeacher = `teacher.${ts}@trustschool.edu`;
+    const emailAdmin = `admin.${ts}@trustschool.edu`;
+    const pw = 'RoleCheck@2026';
+
+    const schoolRes = await ownerQuery<{ id: string }>(
+      `insert into schools (
+         code, name, display_name, status, email, phone, address_line, city, state, postal_code,
+         principal_name, principal_email, contact_person_name, contact_person_email,
+         academic_year_label, plan_code, created_by
+       )
+       values ($1, 'Sri Vidya Trust School', 'Sri Vidya School', 'ACTIVE', $2, '9876500099', '10 Main', 'Madurai', 'TN', '625001',
+               'Dr. Sundar', $2, 'Office', $2, '2026-2027', 'STANDARD', $3)
+       returning id::text`,
+      [code, emailPrincipal, adminId]
+    );
+    const schoolId = schoolRes.rows[0].id;
+    let groupId: string | null = null;
+
+    await ownerQuery(
+      `insert into subscriptions (school_id, plan_code, status, payment_status, grace_period_days, read_only_in_overdue)
+       values ($1, 'STANDARD', 'ACTIVE', 'PAID', 7, true)`,
+      [schoolId]
+    );
+    await ownerQuery(
+      `insert into school_users (school_id, email, full_name, password_hash, status, is_school_admin, role)
+       values
+         ($1, $2, 'Dr. Sundar', $5, 'ACTIVE', false, 'PRINCIPAL'),
+         ($1, $3, 'Kavya Teacher', $5, 'ACTIVE', false, 'TEACHER'),
+         ($1, $4, 'Rajan Admin', $5, 'ACTIVE', true, 'ADMINISTRATIVE_STAFF')`,
+      [schoolId, emailPrincipal, emailTeacher, emailAdmin, hashPassword(pw)]
+    );
+
+    try {
+      const loginPrn = await request(app).post('/api/v1/staff/auth/login').send({ identifier: emailPrincipal, password: pw });
+      const loginTch = await request(app).post('/api/v1/staff/auth/login').send({ identifier: emailTeacher, password: pw });
+      const loginAdm = await request(app).post('/api/v1/staff/auth/login').send({ identifier: emailAdmin, password: pw });
+      expect(loginPrn.status).toBe(200);
+      expect(loginTch.status).toBe(200);
+      expect(loginAdm.status).toBe(200);
+
+      const prnToken = loginPrn.body.data.token as string;
+      const tchToken = loginTch.body.data.token as string;
+      const admToken = loginAdm.body.data.token as string;
+
+      // 2. Role restriction: Disable students.manage for TEACHER while PRINCIPAL still retains access
+      const roleRestrRes = await request(platformApp)
+        .put(`/api/v1/platform/schools/${schoolId}/role-restrictions`)
+        .set('Authorization', `Bearer ${platToken}`)
+        .send({ featureKey: 'students.manage', roles: ['TEACHER'], enabled: false, reason: 'Teachers view only homeroom' });
+      expect(roleRestrRes.status).toBe(200);
+
+      const tchDenied = await request(app)
+        .get('/api/v1/staff/students/360/STU2026001')
+        .set('Authorization', `Bearer ${tchToken}`);
+      expect(tchDenied.status).toBe(403);
+      expect(tchDenied.body.code).toBe('ROLE_FEATURE_DISABLED');
+
+      const prnAllowed = await request(app)
+        .get('/api/v1/staff/school-context')
+        .set('Authorization', `Bearer ${prnToken}`);
+      expect(prnAllowed.status).toBe(200);
+      expect(prnAllowed.body.data.featureMap['students.manage']).toBe(true);
+
+      // 3. Create School Group / Trust, enroll school, disable library.manage at group level -> school denied
+      const grpRes = await request(platformApp)
+        .post('/api/v1/platform/groups')
+        .set('Authorization', `Bearer ${platToken}`)
+        .send({ name: 'Madurai Education Trust', code: `MET-${ts}`, sharedPlanCode: 'STANDARD', schoolIds: [schoolId] });
+      expect(grpRes.status).toBe(201);
+      groupId = grpRes.body.data.id as string;
+
+      const grpFeatRes = await request(platformApp)
+        .put(`/api/v1/platform/groups/${groupId}/features`)
+        .set('Authorization', `Bearer ${platToken}`)
+        .send({ featureKey: 'library.manage', enabled: false, reason: 'Trust policy disables central library' });
+      expect(grpFeatRes.status).toBe(200);
+
+      // Role restriction cannot bypass group denial even if set enabled=true for TEACHER
+      await request(platformApp)
+        .put(`/api/v1/platform/schools/${schoolId}/role-restrictions`)
+        .set('Authorization', `Bearer ${platToken}`)
+        .send({ featureKey: 'library.manage', roles: ['TEACHER'], enabled: true, reason: 'Test bypass attempt' });
+
+      const libDeniedByGroup = await request(app)
+        .get('/api/v1/staff/library/books')
+        .set('Authorization', `Bearer ${tchToken}`);
+      expect(libDeniedByGroup.status).toBe(403);
+      expect(libDeniedByGroup.body.code).toBe('FEATURE_DISABLED');
+
+      // 4. Overdue billing + readOnlyInOverdue allows GET but blocks mutating POST with SUBSCRIPTION_READ_ONLY
+      const overdueRes = await request(platformApp)
+        .patch(`/api/v1/platform/schools/${schoolId}/subscription`)
+        .set('Authorization', `Bearer ${platToken}`)
+        .send({ status: 'OVERDUE', paymentStatus: 'OVERDUE', readOnlyInOverdue: true });
+      expect(overdueRes.status).toBe(200);
+
+      const blockedMutation = await request(app)
+        .post('/api/v1/staff/students/quick-add')
+        .set('Authorization', `Bearer ${admToken}`)
+        .send({ studentName: 'Overdue Child', classSectionId: '8-A', guardianPhone: '9876501122' });
+      expect(blockedMutation.status).toBe(403);
+      expect(blockedMutation.body.code).toBe('SUBSCRIPTION_READ_ONLY');
+
+      // 5. Bilingual language preference API persistence
+      const langRes = await request(app)
+        .patch('/api/v1/staff/account/language')
+        .set('Authorization', `Bearer ${admToken}`)
+        .send({ language: 'ta' });
+      expect(langRes.status).toBe(200);
+      expect(langRes.body.data.preferredLanguage).toBe('ta');
+
+      // 6. Verify i18n dictionary integrity and key Tamil translations
+      const i18nSource = fs.readFileSync(
+        path.resolve(__dirname, '../../../packages/shared-ui/src/i18n.tsx'),
+        'utf8'
+      );
+      expect(i18nSource).toContain("'Dashboard': 'முகப்புப் பலகை'");
+      expect(i18nSource).toContain("'Notifications': 'அறிவிப்புகள்'");
+      expect(i18nSource).not.toContain('\uFFFD');
+    } finally {
+      if (groupId) {
+        await ownerQuery(`delete from school_groups where id = $1`, [groupId]);
+      }
       await ownerQuery(`delete from platform_sessions where token_hash = $1`, [sha256(platToken)]);
       await ownerQuery(`delete from school_sessions where school_id = $1`, [schoolId]);
       await ownerQuery(`delete from schools where id = $1`, [schoolId]);

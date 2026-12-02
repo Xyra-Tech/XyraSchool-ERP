@@ -6,6 +6,7 @@ export interface AdminIdentity {
   id: string;
   email: string;
   fullName: string;
+  preferredLanguage: 'en' | 'ta';
   roles: string[];
   permissions: string[];
 }
@@ -25,6 +26,7 @@ interface IdentityRow extends QueryResultRow {
   email: string;
   full_name: string;
   is_active: boolean;
+  preferred_language: string | null;
   roles: string[];
   permissions: string[];
 }
@@ -35,6 +37,7 @@ export async function buildIdentity(adminId: string): Promise<AdminIdentity | nu
             a.email::text as email,
             a.full_name,
             a.is_active,
+            coalesce(a.preferred_language, 'en') as preferred_language,
             coalesce(array_agg(distinct ar.role_code) filter (where ar.role_code is not null), '{}') as roles,
             coalesce(array_agg(distinct rp.permission_code) filter (where rp.permission_code is not null), '{}') as permissions
      from platform_admins a
@@ -52,6 +55,7 @@ export async function buildIdentity(adminId: string): Promise<AdminIdentity | nu
     id: row.id,
     email: row.email,
     fullName: row.full_name,
+    preferredLanguage: row.preferred_language === 'ta' ? 'ta' : 'en',
     roles: row.roles,
     permissions: row.permissions,
   };

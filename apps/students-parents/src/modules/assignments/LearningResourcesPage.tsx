@@ -20,10 +20,11 @@ import {
 import { usePortal } from '../../app/providers/PortalProvider';
 import { formatShortDate } from '@xyratech/shared-utils/portalDataset';
 import { LearningResourceItem } from '@xyratech/shared-types/portal';
-import { EmptyState, ErrorState, LoadingState } from '@xyratech/shared-ui';
+import { EmptyState, ErrorState, LoadingState, useLanguage } from '@xyratech/shared-ui';
 
 export const LearningResourcesPage: React.FC = () => {
-  const { bundle, bundleLoading, bundleError, refreshBundle, notify } = usePortal();
+  const { bundle, bundleLoading, bundleError, refreshBundle, notify, schoolContext } = usePortal();
+  const { t } = useLanguage();
   const [subjectFilter, setSubjectFilter] = useState('ALL');
   const [search, setSearch] = useState('');
 
@@ -51,25 +52,26 @@ export const LearningResourcesPage: React.FC = () => {
   if (!bundle) {
     return (
       <EmptyState
-        title="No Learning Resources Available"
+        title={t('No Learning Resources Available')}
         description="No syllabus material, study notes, or recorded resources have been uploaded for your subjects yet."
       />
     );
   }
 
   const handleDownload = (res: LearningResourceItem) => {
+    const schoolTitle = schoolContext?.branding?.displayName || 'School';
     const content = [
-      'XYRATECH SCHOOL ERP — LEARNING MATERIAL',
+      `${schoolTitle.toUpperCase()} — ${t('Learning Resources').toUpperCase()}`,
       '=======================================',
       `Title:       ${res.title}`,
-      `Subject:     ${res.subjectName} (${res.subjectCode})`,
+      `${t('Subject')}:     ${res.subjectName} (${res.subjectCode})`,
       `Type:        ${res.resourceType}`,
       `Uploaded By: ${res.uploadedBy} on ${formatShortDate(res.uploadedAt)}`,
       '---------------------------------------',
       res.description,
     ].join('\n');
 
-    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const blob = new Blob([`\uFEFF${content}`], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -83,7 +85,7 @@ export const LearningResourcesPage: React.FC = () => {
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
       <Box>
         <Typography variant="h5">
-          Learning Resources — {bundle.student.className} {bundle.student.section}
+          {t('Learning Resources')} — {bundle.student.className} {bundle.student.section}
         </Typography>
         <Typography variant="body2" color="text.secondary">
           Subject-wise PDF study notes, question banks, and teacher-uploaded reference materials
@@ -109,12 +111,12 @@ export const LearningResourcesPage: React.FC = () => {
           <TextField
             select
             size="small"
-            label="Subject"
+            label={t('Subject')}
             value={subjectFilter}
             onChange={(e) => setSubjectFilter(e.target.value)}
             sx={{ minWidth: 190 }}
           >
-            <MenuItem value="ALL">All Subjects</MenuItem>
+            <MenuItem value="ALL">{t('All Subjects')}</MenuItem>
             {subjects.map((sub) => (
               <MenuItem key={sub} value={sub}>
                 {sub}

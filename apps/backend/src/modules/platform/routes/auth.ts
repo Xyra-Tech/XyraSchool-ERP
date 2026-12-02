@@ -130,6 +130,22 @@ authRouter.get('/me', requireAuth, (req, res) => {
   res.json({ success: true, data: req.platformAdmin });
 });
 
+authRouter.patch(
+  '/language',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const language = req.body?.language === 'ta' ? 'ta' : req.body?.language === 'en' ? 'en' : null;
+    if (!language) {
+      throw new ApiError(422, 'language must be en or ta', 'VALIDATION_ERROR');
+    }
+    await ownerQuery(
+      `update platform_admins set preferred_language = $2, updated_at = now() where id = $1`,
+      [req.platformAdmin!.id, language]
+    );
+    res.json({ success: true, data: { preferredLanguage: language } });
+  })
+);
+
 authRouter.post(
   '/logout',
   requireAuth,

@@ -13,10 +13,12 @@ import {
 } from '@mui/material';
 import { staffApi } from '@xyratech/api-client/staff';
 import { formatDateTime } from '@xyratech/shared-utils/portalDataset';
+import { useLanguage } from '@xyratech/shared-ui';
 import { useStaff } from '../../app/providers/StaffProvider';
 
 export const TeacherSettingsPage: React.FC = () => {
   const { user, session, updateSettings, notify } = useStaff();
+  const { t } = useLanguage();
   const [curPw, setCurPw] = useState('');
   const [newPw, setNewPw] = useState('');
   const [confPw, setConfPw] = useState('');
@@ -51,7 +53,7 @@ export const TeacherSettingsPage: React.FC = () => {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
       <Box>
-        <Typography variant="h5">Account Settings & Security</Typography>
+        <Typography variant="h5">{t('Account Settings & Security')}</Typography>
         <Typography variant="body2" color="text.secondary">
           Notification triggers, workspace display density, password update, and active session details
         </Typography>
@@ -61,7 +63,7 @@ export const TeacherSettingsPage: React.FC = () => {
         <Grid item xs={12} md={6}>
           <Card sx={{ height: '100%' }}>
             <Box sx={{ px: 2.5, py: 1.5 }}>
-              <Typography variant="subtitle1" fontWeight={700}>Notifications & Display Preferences</Typography>
+              <Typography variant="subtitle1" fontWeight={700}>{t('Notifications & Display Preferences')}</Typography>
             </Box>
             <Divider />
             <CardContent sx={{ p: 2.5, display: 'flex', flexDirection: 'column', gap: 1 }}>
@@ -91,13 +93,13 @@ export const TeacherSettingsPage: React.FC = () => {
         <Grid item xs={12} md={6}>
           <Card sx={{ height: '100%' }}>
             <Box sx={{ px: 2.5, py: 1.5 }}>
-              <Typography variant="subtitle1" fontWeight={700}>Password & Session Security</Typography>
+              <Typography variant="subtitle1" fontWeight={700}>{t('Password & Session Security')}</Typography>
             </Box>
             <Divider />
             <CardContent sx={{ p: 2.5 }}>
               <Box component="form" onSubmit={handlePasswordChange} sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, mb: 2.5 }}>
-                <TextField size="small" type="password" label="Current Password" value={curPw} onChange={(e) => setCurPw(e.target.value)} required />
-                <TextField size="small" type="password" label="New Password" value={newPw} onChange={(e) => setNewPw(e.target.value)} required />
+                <TextField size="small" type="password" label={t('Current Password')} value={curPw} onChange={(e) => setCurPw(e.target.value)} required />
+                <TextField size="small" type="password" label={t('New Password')} value={newPw} onChange={(e) => setNewPw(e.target.value)} required />
                 <TextField size="small" type="password" label="Confirm New Password" value={confPw} onChange={(e) => setConfPw(e.target.value)} required />
                 <Button type="submit" variant="contained" disabled={busy} sx={{ bgcolor: '#0284c7', alignSelf: 'flex-start' }}>
                   Update Password

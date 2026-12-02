@@ -62,7 +62,7 @@ export function registerErpOperationsRoutes(
   requireStaffAuth: (req: Request, res: Response, next: NextFunction) => void
 ) {
   // Library: Catalogue & Circulation
-  app.get('/api/v1/staff/library/books', requireStaffAuth, requireFeatureEntitlement('library.manage'), async (req, res) => {
+  app.get('/api/v1/staff/library/books', requireStaffAuth, requireFeatureEntitlement('library.manage', { allowReadInOverdue: true }), async (req, res) => {
     const actor = req.staffUser!;
     try {
       const data = await withSchoolDb(actor.schoolId, async (client) => {
@@ -78,7 +78,7 @@ export function registerErpOperationsRoutes(
     }
   });
 
-  app.post('/api/v1/staff/library/books', requireStaffAuth, async (req, res) => {
+  app.post('/api/v1/staff/library/books', requireStaffAuth, requireFeatureEntitlement('library.manage', { mutating: true }), async (req, res) => {
     const actor = req.staffUser!;
     if (actor.role !== 'PRINCIPAL' && !actor.permissions.canManageOperations && !actor.permissions.canManageLibraryOps) {
       res.status(403).json({ success: false, message: 'Library management access required' });
@@ -105,7 +105,7 @@ export function registerErpOperationsRoutes(
     }
   });
 
-  app.post('/api/v1/staff/library/issue', requireStaffAuth, async (req, res) => {
+  app.post('/api/v1/staff/library/issue', requireStaffAuth, requireFeatureEntitlement('library.manage', { mutating: true }), async (req, res) => {
     const actor = req.staffUser!;
     if (actor.role !== 'PRINCIPAL' && !actor.permissions.canManageOperations && !actor.permissions.canManageLibraryOps) {
       res.status(403).json({ success: false, message: 'Library circulation access required' });
@@ -144,7 +144,7 @@ export function registerErpOperationsRoutes(
   });
 
   // Inventory & Workflow-Gated Purchase Requests
-  app.get('/api/v1/staff/inventory', requireStaffAuth, requireFeatureEntitlement('inventory.manage'), async (req, res) => {
+  app.get('/api/v1/staff/inventory', requireStaffAuth, requireFeatureEntitlement('inventory.manage', { allowReadInOverdue: true }), async (req, res) => {
     const actor = req.staffUser!;
     try {
       const data = await withSchoolDb(actor.schoolId, async (client) => {
@@ -160,7 +160,7 @@ export function registerErpOperationsRoutes(
     }
   });
 
-  app.post('/api/v1/staff/inventory/items', requireStaffAuth, async (req, res) => {
+  app.post('/api/v1/staff/inventory/items', requireStaffAuth, requireFeatureEntitlement('inventory.manage', { mutating: true }), async (req, res) => {
     const actor = req.staffUser!;
     const parsed = InventoryItemSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -183,7 +183,7 @@ export function registerErpOperationsRoutes(
     }
   });
 
-  app.post('/api/v1/staff/inventory/purchase-requests', requireStaffAuth, async (req, res) => {
+  app.post('/api/v1/staff/inventory/purchase-requests', requireStaffAuth, requireFeatureEntitlement('inventory.manage', { mutating: true }), async (req, res) => {
     const actor = req.staffUser!;
     const parsed = PurchaseReqSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -215,7 +215,7 @@ export function registerErpOperationsRoutes(
   });
 
   // Facilities & Maintenance
-  app.get('/api/v1/staff/facilities/maintenance', requireStaffAuth, requireFeatureEntitlement('facilities.manage'), async (req, res) => {
+  app.get('/api/v1/staff/facilities/maintenance', requireStaffAuth, requireFeatureEntitlement('facilities.manage', { allowReadInOverdue: true }), async (req, res) => {
     const actor = req.staffUser!;
     try {
       const rows = await withSchoolDb(actor.schoolId, async (client) => {
@@ -231,7 +231,7 @@ export function registerErpOperationsRoutes(
     }
   });
 
-  app.post('/api/v1/staff/facilities/maintenance', requireStaffAuth, async (req, res) => {
+  app.post('/api/v1/staff/facilities/maintenance', requireStaffAuth, requireFeatureEntitlement('facilities.manage', { mutating: true }), async (req, res) => {
     const actor = req.staffUser!;
     const parsed = MaintenanceSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -255,7 +255,7 @@ export function registerErpOperationsRoutes(
   });
 
   // Food & Meal Plans
-  app.get('/api/v1/staff/meals/plans', requireStaffAuth, requireFeatureEntitlement('meals.manage'), async (req, res) => {
+  app.get('/api/v1/staff/meals/plans', requireStaffAuth, requireFeatureEntitlement('meals.manage', { allowReadInOverdue: true }), async (req, res) => {
     const actor = req.staffUser!;
     try {
       const rows = await withSchoolDb(actor.schoolId, async (client) => {
@@ -268,7 +268,7 @@ export function registerErpOperationsRoutes(
     }
   });
 
-  app.post('/api/v1/staff/meals/plans', requireStaffAuth, async (req, res) => {
+  app.post('/api/v1/staff/meals/plans', requireStaffAuth, requireFeatureEntitlement('meals.manage', { mutating: true }), async (req, res) => {
     const actor = req.staffUser!;
     const parsed = MealPlanSchema.safeParse(req.body);
     if (!parsed.success) {

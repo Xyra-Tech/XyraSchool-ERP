@@ -6,7 +6,7 @@ import { authRouter } from './routes/auth';
 import { dashboardRouter } from './routes/dashboard';
 import { invitationsRouter } from './routes/invitations';
 import { plansRouter } from './routes/plans';
-import { schoolsRouter } from './routes/schools';
+import { groupsRouter, schoolsRouter } from './routes/schools';
 
 export function createPlatformApp(): Express {
   const app = express();
@@ -49,6 +49,7 @@ export function createPlatformApp(): Express {
   app.use('/api/v1/platform/auth', authRouter);
   app.use('/api/v1/platform/dashboard', dashboardRouter);
   app.use('/api/v1/platform/schools', schoolsRouter);
+  app.use('/api/v1/platform/groups', groupsRouter);
   app.use('/api/v1/platform/invitations', invitationsRouter);
   app.use('/api/v1/platform/audit-logs', auditRouter);
   app.use('/api/v1/platform/plans', plansRouter);

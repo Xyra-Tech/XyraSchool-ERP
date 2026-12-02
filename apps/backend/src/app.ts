@@ -12,7 +12,20 @@ import {
   removeCachedSession,
   saveCachedSession,
 } from './services/sessionCache';
-import { getSchoolBrandingAndEntitlements } from './services/entitlementService';
+import {
+  getSchoolBrandingAndEntitlements,
+  requireFeatureEntitlement,
+  resolveSchoolEntitlements,
+} from './services/entitlementService';
+import {
+  authenticateDbPortalUser,
+  resolveDbSchoolSession,
+  revokeDbSchoolSession,
+  saveDbSchoolSession,
+  updateDbUserPreferredLanguage,
+} from './services/schoolAuthService';
+import { ownerQuery } from './modules/platform/db';
+import { hashPassword, verifyPassword } from './modules/platform/security';
 import {
   buildChildSummary,
   createInitialEvents,
@@ -122,6 +135,7 @@ interface SessionRecord {
   userId: string;
   role: PortalRole;
   expiresAt: Date;
+  dbUser?: PortalUser;
 }
 
 interface ResetChallenge {
@@ -195,6 +209,7 @@ export interface PortalStateStore {
  * backend starts with login accounts only and every record collection empty.
  */
 export function isDemoDataEnabled(): boolean {
+  if (process.env.NODE_ENV === 'production') return false;
   if (process.env.NODE_ENV === 'test') return true;
   return process.env.SEED_DEMO_DATA === 'true';
 }
@@ -269,27 +284,33 @@ export function createPortalStateStore(): PortalStateStore {
     return store;
   }
 
-  // Default: login-only for testing. Keep sign-in accounts, drop every seeded dummy record.
+  const isProd = process.env.NODE_ENV === 'production';
+
+  // Default: login-only for testing in non-production. Production starts completely empty with zero dev accounts.
   CLASS_SECTION_CONFIGS.length = 0;
 
   return {
     ...store,
-    accounts: store.accounts.map((a) => ({
-      ...a,
-      user: {
-        ...a.user,
-        linkedStudentIds: [],
-      },
-    })),
-    staffAccounts: store.staffAccounts.map((a) => ({
-      ...a,
-      user: {
-        ...a.user,
-        assignedClassSections: [],
-        assignedSubjectCodes: [],
-        classTeacherOf: undefined,
-      },
-    })),
+    accounts: isProd
+      ? []
+      : store.accounts.map((a) => ({
+          ...a,
+          user: {
+            ...a.user,
+            linkedStudentIds: [],
+          },
+        })),
+    staffAccounts: isProd
+      ? []
+      : store.staffAccounts.map((a) => ({
+          ...a,
+          user: {
+            ...a.user,
+            assignedClassSections: [],
+            assignedSubjectCodes: [],
+            classTeacherOf: undefined,
+          },
+        })),
     students: {},
     events: [],
     announcements: [],
@@ -393,8 +414,10 @@ export function createPortalApp(store: PortalStateStore = createPortalStateStore
     );
   };
 
+  const isProd = () => process.env.NODE_ENV === 'production';
+
   // Server-side Auth Middleware
-  const requirePortalAuth = (req: Request, res: Response, next: NextFunction): void => {
+  const requirePortalAuth = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const header = req.headers.authorization;
     if (!header || !header.startsWith('Bearer ')) {
       res.status(401).json({ success: false, message: 'Authentication token required' });
@@ -403,13 +426,43 @@ export function createPortalApp(store: PortalStateStore = createPortalStateStore
 
     const token = header.slice('Bearer '.length).trim();
     let session = store.sessions.get(token);
-    if (!session) {
+    if (!session && !isProd()) {
       const cached = findCachedSession('portal', token);
       if (cached) {
         store.sessions.set(token, cached as any);
         session = store.sessions.get(token);
       }
     }
+
+    const dbResolved = await resolveDbSchoolSession(token, 'PORTAL');
+    if (dbResolved.status === 'REVOKED_OR_EXPIRED') {
+      store.sessions.delete(token);
+      removeCachedSession('portal', token);
+      res.status(401).json({ success: false, message: 'Session expired or revoked' });
+      return;
+    }
+    if (dbResolved.status === 'INACTIVE') {
+      store.sessions.delete(token);
+      removeCachedSession('portal', token);
+      res.status(403).json({ success: false, code: 'ACCOUNT_SUSPENDED', message: dbResolved.reason });
+      return;
+    }
+    if (dbResolved.status === 'DB_ERROR' && isProd()) {
+      res.status(503).json({ success: false, code: 'AUTH_SERVICE_UNAVAILABLE', message: 'Authentication service unavailable' });
+      return;
+    }
+
+    if (dbResolved.status === 'ACTIVE' && dbResolved.portalUser) {
+      session = {
+        token,
+        userId: dbResolved.portalUser.id,
+        role: dbResolved.portalUser.role,
+        expiresAt: session?.expiresAt || new Date(Date.now() + 60 * 60 * 1000),
+        dbUser: dbResolved.portalUser,
+      };
+      store.sessions.set(token, session);
+    }
+
     if (!session || session.expiresAt < new Date()) {
       if (session) {
         store.sessions.delete(token);
@@ -419,13 +472,17 @@ export function createPortalApp(store: PortalStateStore = createPortalStateStore
       return;
     }
 
-    const account = store.accounts.find((a) => a.user.id === session.userId);
-    if (!account) {
+    const account = !isProd() ? store.accounts.find((a) => a.user.id === session!.userId) : undefined;
+    const activeUser =
+      (dbResolved.status === 'ACTIVE' ? dbResolved.portalUser : undefined) ||
+      session.dbUser ||
+      account?.user;
+    if (!activeUser) {
       res.status(401).json({ success: false, message: 'Account not found' });
       return;
     }
 
-    req.portalUser = account.user;
+    req.portalUser = activeUser;
     req.portalToken = token;
     next();
   };
@@ -472,6 +529,19 @@ export function createPortalApp(store: PortalStateStore = createPortalStateStore
       res.status(404).json({ success: false, message: 'Student record not found' });
       return null;
     }
+    if (
+      user.schoolId &&
+      record.schoolId &&
+      record.schoolId !== user.schoolId &&
+      record.schoolId !== user.schoolCode
+    ) {
+      res.status(403).json({
+        success: false,
+        code: 'FORBIDDEN_STUDENT_ACCESS',
+        message: 'Access denied. Cross-school student record access is prohibited.',
+      });
+      return null;
+    }
 
     return record;
   };
@@ -481,8 +551,8 @@ export function createPortalApp(store: PortalStateStore = createPortalStateStore
     res.json({ success: true, status: 'ok', service: 'xyratech-portal-api', api: '/api/v1/portal' });
   });
 
-  // Auth: Unified Login (no pre-login role selection)
-  app.post('/api/v1/portal/auth/login', (req, res) => {
+  // Auth: Unified Login (DB-first, no production mock fallback, no pre-login role selection)
+  app.post('/api/v1/portal/auth/login', async (req, res) => {
     const parsed = LoginSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(422).json({
@@ -493,8 +563,28 @@ export function createPortalApp(store: PortalStateStore = createPortalStateStore
     }
 
     const { identifier, password, rememberMe } = parsed.data;
-    const account = findAccountByIdentifier(identifier);
-    if (!account || account.password !== password) {
+    let targetUser: PortalUser | null = null;
+    let isDbUser = false;
+
+    const dbAuth = await authenticateDbPortalUser(identifier, password);
+    if (dbAuth.ok) {
+      targetUser = dbAuth.user;
+      isDbUser = true;
+    } else if (dbAuth.status !== 404) {
+      res.status(dbAuth.status).json({
+        success: false,
+        code: 'code' in dbAuth ? dbAuth.code : undefined,
+        message: dbAuth.message,
+      });
+      return;
+    } else if (!isProd()) {
+      const account = findAccountByIdentifier(identifier);
+      if (account && account.password === password) {
+        targetUser = account.user;
+      }
+    }
+
+    if (!targetUser) {
       res.status(401).json({
         success: false,
         message: 'Invalid credentials. Please verify your registered email/mobile/username and password.',
@@ -508,11 +598,31 @@ export function createPortalApp(store: PortalStateStore = createPortalStateStore
 
     store.sessions.set(token, {
       token,
-      userId: account.user.id,
-      role: account.user.role,
+      userId: targetUser.id,
+      role: targetUser.role,
       expiresAt,
+      dbUser: isDbUser ? targetUser : undefined,
     });
-    saveCachedSession('portal', token, { userId: account.user.id, role: account.user.role, expiresAt });
+    if (!isProd()) {
+      saveCachedSession('portal', token, { userId: targetUser.id, role: targetUser.role, expiresAt });
+    }
+    try {
+      await saveDbSchoolSession(
+        token,
+        targetUser,
+        'PORTAL',
+        expiresAt,
+        req.ip || req.socket.remoteAddress,
+        String(req.headers['user-agent'] || '')
+      );
+    } catch {
+      res.status(503).json({
+        success: false,
+        code: 'SESSION_PERSIST_FAILED',
+        message: 'Unable to establish persistent session.',
+      });
+      return;
+    }
 
     res.json({
       success: true,
@@ -520,7 +630,7 @@ export function createPortalApp(store: PortalStateStore = createPortalStateStore
         token,
         expiresAt: expiresAt.toISOString(),
         rememberMe,
-        user: account.user,
+        user: targetUser,
       },
     });
   });
@@ -530,15 +640,40 @@ export function createPortalApp(store: PortalStateStore = createPortalStateStore
     res.json({ success: true, data: req.portalUser });
   });
 
-  // Dynamic School Branding & Subscription Entitlements for Parent/Student Portal
+  app.patch('/api/v1/portal/account/language', requirePortalAuth, async (req, res) => {
+    const language = req.body?.language === 'ta' ? 'ta' : req.body?.language === 'en' ? 'en' : null;
+    if (!language) {
+      res.status(422).json({ success: false, message: 'language must be en or ta' });
+      return;
+    }
+    const actor = req.portalUser!;
+    actor.preferredLanguage = language;
+    const acc = store.accounts.find((a) => a.user.id === actor.id);
+    if (acc) acc.user.preferredLanguage = language;
+    await updateDbUserPreferredLanguage(actor.id, actor.schoolId || actor.schoolCode, language);
+    res.json({ success: true, data: { preferredLanguage: language } });
+  });
+
+  // Dynamic School Branding & Role-Scoped Entitlements for Parent/Student Portal
   app.get('/api/v1/portal/school-context', requirePortalAuth, async (req, res) => {
-    const bundle = await getSchoolBrandingAndEntitlements(req.portalUser!.schoolCode);
-    res.json({ success: true, data: bundle });
+    const actor = req.portalUser!;
+    const result = await resolveSchoolEntitlements(actor.schoolId || actor.schoolCode, actor.role);
+    if (!result.ok) {
+      res.status(result.code === 'DB_UNAVAILABLE' ? 503 : 403).json({
+        success: false,
+        code: result.code,
+        message: result.message,
+      });
+      return;
+    }
+    res.json({ success: true, data: result.bundle });
   });
 
   // Public safe branding preview for School Login / Parent Portal Login (?school=CODE)
   app.get('/api/v1/public/school-branding/:schoolCode', async (req, res) => {
-    const bundle = await getSchoolBrandingAndEntitlements(String(req.params.schoolCode));
+    const bundle = await getSchoolBrandingAndEntitlements(String(req.params.schoolCode), undefined, {
+      allowFixtureFallback: !isProd(),
+    });
     if (!bundle) {
       res.status(404).json({ success: false, message: 'School branding not found' });
       return;
@@ -547,24 +682,53 @@ export function createPortalApp(store: PortalStateStore = createPortalStateStore
   });
 
   // Auth: Logout
-  app.post('/api/v1/portal/auth/logout', requirePortalAuth, (req, res) => {
+  app.post('/api/v1/portal/auth/logout', requirePortalAuth, async (req, res) => {
     if (req.portalToken) {
       store.sessions.delete(req.portalToken);
       removeCachedSession('portal', req.portalToken);
+      await revokeDbSchoolSession(req.portalToken);
     }
     res.json({ success: true, message: 'Signed out cleanly' });
   });
 
   // Auth: Forgot Password -> Issue Verification Code
-  app.post('/api/v1/portal/auth/forgot-password', (req, res) => {
+  app.post('/api/v1/portal/auth/forgot-password', async (req, res) => {
     const parsed = ForgotPasswordSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(422).json({ success: false, message: 'Valid identifier required' });
       return;
     }
 
-    const account = findAccountByIdentifier(parsed.data.identifier);
-    if (!account) {
+    const q = parsed.data.identifier.trim().toLowerCase();
+    let userId: string | null = null;
+    let maskedContact = '';
+
+    try {
+      const dbRes = await ownerQuery<{ id: string; email: string }>(
+        `select id::text, email::text from school_users
+         where (lower(email::text) = $1 or lower(coalesce(username, '')) = $1 or lower(coalesce(mobile, '')) = $1)
+           and role in ('PARENT', 'STUDENT')
+         limit 1`,
+        [q]
+      );
+      if (dbRes.rows[0]) {
+        userId = dbRes.rows[0].id;
+        maskedContact = dbRes.rows[0].email.replace(/(^.).*(@.*$)/, '$1***$2');
+      }
+    } catch {
+      res.status(503).json({ success: false, message: 'Password reset service unavailable.' });
+      return;
+    }
+
+    if (!userId && !isProd()) {
+      const account = findAccountByIdentifier(parsed.data.identifier);
+      if (account) {
+        userId = account.user.id;
+        maskedContact = account.user.email.replace(/(^.).*(@.*$)/, '$1***$2');
+      }
+    }
+
+    if (!userId) {
       res.status(404).json({
         success: false,
         message: 'No registered parent or student account matched that email, mobile, or username.',
@@ -572,11 +736,12 @@ export function createPortalApp(store: PortalStateStore = createPortalStateStore
       return;
     }
 
-    const devOtp = '482910';
-    store.resetChallenges.set(parsed.data.identifier.toLowerCase(), {
-      identifier: parsed.data.identifier.toLowerCase(),
-      userId: account.user.id,
-      otp: devOtp,
+    const isTest = process.env.NODE_ENV === 'test';
+    const otp = isTest ? '482910' : String(crypto.randomInt(100000, 999999));
+    store.resetChallenges.set(q, {
+      identifier: q,
+      userId,
+      otp,
       verified: false,
       expiresAt: new Date(Date.now() + 10 * 60 * 1000),
     });
@@ -585,8 +750,8 @@ export function createPortalApp(store: PortalStateStore = createPortalStateStore
       success: true,
       message: 'Verification code dispatched to your registered contact.',
       data: {
-        maskedContact: account.user.email.replace(/(^.).*(@.*$)/, '$1***$2'),
-        devVerificationCodeHint: devOtp,
+        maskedContact,
+        ...(isTest ? { devVerificationCodeHint: otp } : {}),
       },
     });
   });
@@ -610,7 +775,7 @@ export function createPortalApp(store: PortalStateStore = createPortalStateStore
   });
 
   // Auth: Reset Password
-  app.post('/api/v1/portal/auth/reset-password', (req, res) => {
+  app.post('/api/v1/portal/auth/reset-password', async (req, res) => {
     const parsed = ResetPasswordSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(422).json({
@@ -620,20 +785,23 @@ export function createPortalApp(store: PortalStateStore = createPortalStateStore
       return;
     }
 
-    const key = parsed.data.identifier.toLowerCase();
+    const key = parsed.data.identifier.trim().toLowerCase();
     const challenge = store.resetChallenges.get(key);
     if (!challenge || !challenge.verified || challenge.otp !== parsed.data.otp) {
       res.status(400).json({ success: false, message: 'Account verification required before password reset' });
       return;
     }
 
-    const account = store.accounts.find((a) => a.user.id === challenge.userId);
-    if (!account) {
-      res.status(404).json({ success: false, message: 'Account not found' });
-      return;
+    const account = !isProd() ? store.accounts.find((a) => a.user.id === challenge.userId) : undefined;
+    if (account) {
+      account.password = parsed.data.newPassword;
+    } else {
+      await ownerQuery(
+        `update school_users set password_hash = $2, updated_at = now() where id::text = $1`,
+        [challenge.userId, hashPassword(parsed.data.newPassword)]
+      );
     }
 
-    account.password = parsed.data.newPassword;
     store.resetChallenges.delete(key);
     res.json({ success: true, message: 'Password updated. You may now sign in with your new password.' });
   });
@@ -667,6 +835,7 @@ export function createPortalApp(store: PortalStateStore = createPortalStateStore
   app.get(
     '/api/v1/portal/students/:studentId/fees',
     requirePortalAuth,
+    requireFeatureEntitlement('finance.fees', { allowReadInOverdue: true }),
     requireRole('PARENT'),
     (req, res) => {
       const record = resolveAuthorizedStudent(req, res);
@@ -679,6 +848,7 @@ export function createPortalApp(store: PortalStateStore = createPortalStateStore
   app.get(
     '/api/v1/portal/students/:studentId/communications',
     requirePortalAuth,
+    requireFeatureEntitlement('communication.manage', { allowReadInOverdue: true }),
     requireRole('PARENT'),
     (req, res) => {
       const record = resolveAuthorizedStudent(req, res);
@@ -802,18 +972,18 @@ export function createPortalApp(store: PortalStateStore = createPortalStateStore
   });
 
   // Account Preferences & Password Change
-  app.patch('/api/v1/portal/account', requirePortalAuth, (req, res) => {
+  app.patch('/api/v1/portal/account', requirePortalAuth, async (req, res) => {
     const parsed = UpdatePreferencesSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(422).json({ success: false, message: 'Invalid account settings' });
       return;
     }
 
-    const account = store.accounts.find((a) => a.user.id === req.portalUser!.id)!;
-    if (parsed.data.mobile) account.user.mobile = parsed.data.mobile;
-    if (parsed.data.address) account.user.address = parsed.data.address;
-    account.user.preferences = {
-      ...account.user.preferences,
+    const user = req.portalUser!;
+    if (parsed.data.mobile) user.mobile = parsed.data.mobile;
+    if (parsed.data.address) user.address = parsed.data.address;
+    user.preferences = {
+      ...user.preferences,
       ...(parsed.data.emailNotifications !== undefined
         ? { emailNotifications: parsed.data.emailNotifications }
         : {}),
@@ -821,15 +991,21 @@ export function createPortalApp(store: PortalStateStore = createPortalStateStore
       ...(parsed.data.assignmentReminders !== undefined
         ? { assignmentReminders: parsed.data.assignmentReminders }
         : {}),
-      ...(parsed.data.feeReminders !== undefined && account.user.role === 'PARENT'
+      ...(parsed.data.feeReminders !== undefined && user.role === 'PARENT'
         ? { feeReminders: parsed.data.feeReminders }
         : {}),
     };
+    const account = store.accounts.find((a) => a.user.id === user.id);
+    if (account) account.user = user;
+    await ownerQuery(
+      `update school_users set mobile = coalesce($2, mobile), updated_at = now() where id::text = $1`,
+      [user.id, parsed.data.mobile || null]
+    ).catch(() => undefined);
 
-    res.json({ success: true, data: account.user });
+    res.json({ success: true, data: user });
   });
 
-  app.post('/api/v1/portal/account/change-password', requirePortalAuth, (req, res) => {
+  app.post('/api/v1/portal/account/change-password', requirePortalAuth, async (req, res) => {
     const parsed = ChangePasswordSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(422).json({
@@ -839,13 +1015,30 @@ export function createPortalApp(store: PortalStateStore = createPortalStateStore
       return;
     }
 
-    const account = store.accounts.find((a) => a.user.id === req.portalUser!.id)!;
-    if (account.password !== parsed.data.currentPassword) {
-      res.status(400).json({ success: false, message: 'Current password is incorrect' });
+    const user = req.portalUser!;
+    const account = !isProd() ? store.accounts.find((a) => a.user.id === user.id) : undefined;
+    if (account) {
+      if (account.password !== parsed.data.currentPassword) {
+        res.status(400).json({ success: false, message: 'Current password is incorrect' });
+        return;
+      }
+      account.password = parsed.data.newPassword;
+      res.json({ success: true, message: 'Password changed successfully' });
       return;
     }
 
-    account.password = parsed.data.newPassword;
+    const dbRow = await ownerQuery<{ password_hash: string }>(
+      `select password_hash from school_users where id::text = $1 limit 1`,
+      [user.id]
+    ).catch(() => ({ rows: [] as Array<{ password_hash: string }> }));
+    if (!dbRow.rows[0] || !verifyPassword(parsed.data.currentPassword, dbRow.rows[0].password_hash)) {
+      res.status(400).json({ success: false, message: 'Current password is incorrect' });
+      return;
+    }
+    await ownerQuery(
+      `update school_users set password_hash = $2, updated_at = now() where id::text = $1`,
+      [user.id, hashPassword(parsed.data.newPassword)]
+    );
     res.json({ success: true, message: 'Password changed successfully' });
   });
 

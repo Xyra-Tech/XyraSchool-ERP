@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useLanguage } from '@xyratech/shared-ui';
 import { api, getToken, setToken, SESSION_EVENT } from '../api';
 import type { PlatformAdmin } from '../types';
 
@@ -14,6 +15,26 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [admin, setAdmin] = useState<PlatformAdmin | null>(null);
   const [loading, setLoading] = useState(true);
+  const { bindUserLanguage } = useLanguage();
+
+  useEffect(() => {
+    if (!admin) {
+      bindUserLanguage(null);
+      return;
+    }
+    bindUserLanguage({
+      userId: `platform:${admin.id}`,
+      userPreferredLanguage: admin.preferredLanguage || null,
+      onPersist: async (language) => {
+        try {
+          await api.patch('/auth/language', { language });
+          setAdmin((prev) => (prev ? { ...prev, preferredLanguage: language } : prev));
+        } catch {
+          // Local storage preserves preference if offline
+        }
+      },
+    });
+  }, [admin?.id, admin?.preferredLanguage, bindUserLanguage]);
 
   useEffect(() => {
     let cancelled = false;

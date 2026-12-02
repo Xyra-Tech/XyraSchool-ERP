@@ -32,12 +32,14 @@ import {
   LoadingState,
   MetricCard,
   StatusBadge,
+  useLanguage,
 } from '@xyratech/shared-ui';
 import { useStaff } from '../../app/providers/StaffProvider';
 
 export const HodDashboardPage: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useStaff();
+  const { t } = useLanguage();
   const [data, setData] = useState<HodDashboardBundle | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -79,14 +81,14 @@ export const HodDashboardPage: React.FC = () => {
               </Avatar>
               <Box>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                  <Typography variant="h5">HOD Workspace — {user.fullName}</Typography>
-                  <Chip size="small" label={`HOD • ${data.departmentName} Department`} sx={{ bgcolor: '#dbeafe', color: '#1e3a8a', fontWeight: 700 }} />
+                  <Typography variant="h5">{t('HOD Workspace')} — {user.fullName}</Typography>
+                  <Chip size="small" label={`HOD • ${data.departmentName} ${t('Department')}`} sx={{ bgcolor: '#dbeafe', color: '#1e3a8a', fontWeight: 700 }} />
                   {user.classTeacherOf && (
                     <Chip
                       size="small"
                       clickable
                       onClick={() => navigate('/staff/hod/teaching/class-teacher')}
-                      label={`Class Teacher • ${user.classTeacherOf}`}
+                      label={`${t('Class Teacher')} • ${user.classTeacherOf}`}
                       sx={{ bgcolor: '#ecfdf5', color: '#065f46', fontWeight: 700 }}
                     />
                   )}
@@ -126,12 +128,12 @@ export const HodDashboardPage: React.FC = () => {
       {/* SECTION A: DEPARTMENT-LEVEL STATISTICS */}
       <Box>
         <Typography variant="subtitle1" fontWeight={700} color="#1e3a8a" sx={{ mb: 1.5 }}>
-          Department Overview — {data.departmentName} ({data.departmentId})
+          {t('Department Overview')} — {data.departmentName} ({data.departmentId})
         </Typography>
         <Grid container spacing={2}>
           <Grid item xs={12} sm={6} md={3}>
             <MetricCard
-              label="Department Teachers"
+              label={t('Department Teachers')}
               value={departmentStats.totalDepartmentTeachers}
               subtext="Active subject faculty"
               icon={<TeachersIcon />}
@@ -141,7 +143,7 @@ export const HodDashboardPage: React.FC = () => {
           </Grid>
           <Grid item xs={12} sm={6} md={3}>
             <MetricCard
-              label="Department Subjects"
+              label={t('Department Subjects')}
               value={departmentStats.totalDepartmentSubjects}
               subtext="Across school grades"
               icon={<SubjectsIcon />}
@@ -151,7 +153,7 @@ export const HodDashboardPage: React.FC = () => {
           </Grid>
           <Grid item xs={12} sm={6} md={3}>
             <MetricCard
-              label="Department Students"
+              label={t('Department Students')}
               value={departmentStats.totalDepartmentStudents}
               subtext={`Across ${departmentStats.totalClassesCovered} classes`}
               icon={<StudentsIcon />}
@@ -161,7 +163,7 @@ export const HodDashboardPage: React.FC = () => {
           </Grid>
           <Grid item xs={12} sm={6} md={3}>
             <MetricCard
-              label="Dept Teacher Attendance"
+              label={t('Dept Teacher Attendance')}
               value={`${departmentStats.departmentTeacherAttendanceRate}%`}
               subtext="Today faculty check-in"
               icon={<AttendanceIcon />}
@@ -171,7 +173,7 @@ export const HodDashboardPage: React.FC = () => {
           </Grid>
           <Grid item xs={12} sm={6} md={3}>
             <MetricCard
-              label="Syllabus Completion"
+              label={t('Syllabus Completion')}
               value={`${departmentStats.syllabusCompletionAvg}%`}
               subtext="Department average"
               icon={<SyllabusIcon />}
@@ -181,7 +183,7 @@ export const HodDashboardPage: React.FC = () => {
           </Grid>
           <Grid item xs={12} sm={6} md={3}>
             <MetricCard
-              label="Pending Marks Reviews"
+              label={t('Pending Marks Reviews')}
               value={departmentStats.pendingMarksReviews}
               subtext="Return / verify queue"
               icon={<ReviewIcon />}

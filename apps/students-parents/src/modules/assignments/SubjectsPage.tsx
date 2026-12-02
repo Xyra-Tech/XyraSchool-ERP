@@ -13,18 +13,19 @@ import {
 import { MenuBookOutlined as SubjectIcon } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { usePortal } from '../../app/providers/PortalProvider';
-import { EmptyState, ErrorState, LoadingState } from '@xyratech/shared-ui';
+import { EmptyState, ErrorState, LoadingState, useLanguage } from '@xyratech/shared-ui';
 
 export const SubjectsPage: React.FC = () => {
   const navigate = useNavigate();
   const { bundle, bundleLoading, bundleError, refreshBundle } = usePortal();
+  const { t } = useLanguage();
 
   if (bundleLoading && !bundle) return <LoadingState lines={3} />;
   if (bundleError) return <ErrorState message={bundleError} onRetry={refreshBundle} />;
   if (!bundle) {
     return (
       <EmptyState
-        title="No Subjects Enrolled"
+        title={t('No Subjects Enrolled')}
         description="No academic subjects are currently enrolled for this student."
       />
     );
@@ -37,7 +38,7 @@ export const SubjectsPage: React.FC = () => {
       <Box sx={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1.5 }}>
         <Box>
           <Typography variant="h5">
-            My Subjects ({student.subjects.length})
+            {t('My Subjects')} ({student.subjects.length})
           </Typography>
           <Typography variant="body2" color="text.secondary">
             Enrolled subjects, faculty contacts, and Term 2 syllabus completion
@@ -48,7 +49,7 @@ export const SubjectsPage: React.FC = () => {
           size="small"
           onClick={() => navigate('/portal/student/materials')}
         >
-          Browse Learning Materials
+          {t('Browse Learning Materials')}
         </Button>
       </Box>
 

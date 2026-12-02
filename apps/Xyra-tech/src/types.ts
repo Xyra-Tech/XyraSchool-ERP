@@ -2,8 +2,42 @@ export interface PlatformAdmin {
   id: string;
   email: string;
   fullName: string;
+  preferredLanguage?: 'en' | 'ta';
   roles: string[];
   permissions: string[];
+}
+
+export interface SchoolGroup {
+  id: string;
+  name: string;
+  code: string;
+  description: string;
+  shared_plan_code: string | null;
+  status: string;
+  created_at: string;
+  schools: Array<{
+    id: string;
+    code: string;
+    name: string;
+    city: string;
+    state: string;
+    status: string;
+    plan_code: string;
+  }>;
+  features: Array<{
+    feature_key: string;
+    enabled: boolean;
+    expires_at: string | null;
+    reason: string | null;
+  }>;
+  auditLogs?: Array<{
+    id: number;
+    actor_email: string | null;
+    action: string;
+    target_id: string | null;
+    details: Record<string, unknown>;
+    created_at: string;
+  }>;
 }
 
 export type SchoolStatus = 'PROVISIONING' | 'PENDING_ACTIVATION' | 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';

@@ -39,22 +39,23 @@ export const theme = createTheme({
     },
   },
   typography: {
-    fontFamily: '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-    h1: { fontWeight: 800, letterSpacing: '-0.03em' },
-    h2: { fontWeight: 800, letterSpacing: '-0.025em' },
-    h3: { fontWeight: 800, letterSpacing: '-0.02em' },
-    h4: { fontWeight: 700, letterSpacing: '-0.02em' },
-    h5: { fontWeight: 700, letterSpacing: '-0.015em' },
-    h6: { fontWeight: 700, letterSpacing: '-0.01em' },
-    subtitle1: { fontWeight: 600 },
-    subtitle2: { fontWeight: 600 },
-    body1: { lineHeight: 1.6 },
-    body2: { lineHeight: 1.58 },
-    caption: { lineHeight: 1.45 },
+    fontFamily: '"Inter", "Noto Sans Tamil", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Latha", "Tamil MN", sans-serif',
+    h1: { fontWeight: 800, letterSpacing: '-0.02em', lineHeight: 1.25 },
+    h2: { fontWeight: 800, letterSpacing: '-0.02em', lineHeight: 1.28 },
+    h3: { fontWeight: 800, letterSpacing: '-0.015em', lineHeight: 1.3 },
+    h4: { fontWeight: 700, letterSpacing: '-0.015em', lineHeight: 1.35 },
+    h5: { fontWeight: 700, letterSpacing: '-0.01em', lineHeight: 1.4 },
+    h6: { fontWeight: 700, letterSpacing: '-0.005em', lineHeight: 1.45 },
+    subtitle1: { fontWeight: 600, lineHeight: 1.45 },
+    subtitle2: { fontWeight: 600, lineHeight: 1.45 },
+    body1: { lineHeight: 1.65 },
+    body2: { lineHeight: 1.6 },
+    caption: { lineHeight: 1.5 },
     button: {
       textTransform: 'none',
       fontWeight: 600,
       letterSpacing: 0,
+      lineHeight: 1.45,
     },
   },
   shape: {
@@ -131,6 +132,9 @@ export const theme = createTheme({
       styleOverrides: {
         root: {
           borderRadius: 8,
+          lineHeight: 1.45,
+          whiteSpace: 'normal',
+          textAlign: 'center',
           '&:focus-visible': { outline: `2px solid ${AZURE}`, outlineOffset: 2 },
         },
         containedPrimary: {
@@ -148,8 +152,20 @@ export const theme = createTheme({
     },
     MuiChip: {
       styleOverrides: {
-        root: { borderRadius: 6, fontWeight: 600 },
-        sizeSmall: { height: 24 },
+        root: {
+          borderRadius: 6,
+          fontWeight: 600,
+          height: 'auto',
+          minHeight: 26,
+          maxWidth: '100%',
+        },
+        sizeSmall: { minHeight: 24, height: 'auto' },
+        label: {
+          paddingTop: 2,
+          paddingBottom: 2,
+          lineHeight: 1.4,
+          whiteSpace: 'normal',
+        },
       },
     },
     MuiOutlinedInput: {
@@ -167,14 +183,16 @@ export const theme = createTheme({
     },
     MuiTableCell: {
       styleOverrides: {
-        root: { borderColor: LINE },
+        root: { borderColor: LINE, lineHeight: 1.55 },
         head: {
           fontWeight: 600,
           color: MUTED,
           fontSize: '0.74rem',
-          letterSpacing: '0.04em',
+          letterSpacing: '0.03em',
           textTransform: 'uppercase',
           backgroundColor: '#f8fafc',
+          lineHeight: 1.45,
+          whiteSpace: 'normal',
         },
       },
     },
@@ -247,7 +265,7 @@ export const theme = createTheme({
     },
     MuiTab: {
       styleOverrides: {
-        root: { textTransform: 'none', fontWeight: 600, minHeight: 44 },
+        root: { textTransform: 'none', fontWeight: 600, minHeight: 44, lineHeight: 1.45, whiteSpace: 'normal' },
       },
     },
     MuiSkeleton: {

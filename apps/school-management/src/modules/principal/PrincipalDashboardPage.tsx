@@ -24,12 +24,13 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { staffApi } from '@xyratech/api-client/staff';
 import { PrincipalExtendedOverview } from '@xyratech/shared-types/staff';
-import { ErrorState, LoadingState, MetricCard, StatusBadge } from '@xyratech/shared-ui';
+import { ErrorState, LoadingState, MetricCard, StatusBadge, useLanguage } from '@xyratech/shared-ui';
 import { useStaff } from '../../app/providers/StaffProvider';
 
 export const PrincipalDashboardPage: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useStaff();
+  const { t } = useLanguage();
   const [data, setData] = useState<PrincipalExtendedOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -81,14 +82,14 @@ export const PrincipalDashboardPage: React.FC = () => {
             </Avatar>
             <Box>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                <Typography variant="h5">Principal Executive Console — {user.fullName}</Typography>
+                <Typography variant="h5">{t('Principal Executive Console')} — {user.fullName}</Typography>
                 <Chip size="small" label="School Leadership & Supervision" sx={{ bgcolor: '#e2e8f0', color: '#0f172a', fontWeight: 700 }} />
                 {user.classTeacherOf && (
                   <Chip
                     size="small"
                     clickable
                     onClick={() => navigate('/staff/principal/teaching/class-teacher')}
-                    label={`Class Teacher • ${user.classTeacherOf}`}
+                    label={`${t('Class Teacher')} • ${user.classTeacherOf}`}
                     sx={{ bgcolor: '#ecfdf5', color: '#065f46', fontWeight: 700 }}
                   />
                 )}
@@ -100,11 +101,11 @@ export const PrincipalDashboardPage: React.FC = () => {
           </Box>
           <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
             <Button size="small" variant="contained" onClick={() => navigate('/staff/principal/approvals')} sx={{ bgcolor: '#0f172a' }}>
-              Approvals Hub ({totalApprovals})
+              {t('Approvals Hub')} ({totalApprovals})
             </Button>
             {hasTeaching && (
               <Button size="small" variant="outlined" startIcon={<TeachingIcon />} onClick={() => navigate('/staff/principal/teaching/dashboard')}>
-                My Teaching Workspace
+                {t('My Teaching Workspace')}
               </Button>
             )}
           </Box>
@@ -115,7 +116,7 @@ export const PrincipalDashboardPage: React.FC = () => {
       <Grid container spacing={2}>
         <Grid item xs={12} sm={6} md={4}>
           <MetricCard
-            label="Total Students"
+            label={t('Total Students')}
             value={dashboard.totalStudents}
             subtext="All classes"
             icon={<StudentsIcon />}
@@ -125,7 +126,7 @@ export const PrincipalDashboardPage: React.FC = () => {
         </Grid>
         <Grid item xs={12} sm={6} md={4}>
           <MetricCard
-            label="Total Teachers"
+            label={t('Total Teachers')}
             value={dashboard.totalTeachers}
             subtext="All departments"
             icon={<TeachersIcon />}
@@ -135,7 +136,7 @@ export const PrincipalDashboardPage: React.FC = () => {
         </Grid>
         <Grid item xs={12} sm={6} md={4}>
           <MetricCard
-            label="Departments"
+            label={t('Departments')}
             value={departments.length}
             subtext="All departments"
             icon={<DeptIcon />}
@@ -145,7 +146,7 @@ export const PrincipalDashboardPage: React.FC = () => {
         </Grid>
         <Grid item xs={12} sm={6} md={4}>
           <MetricCard
-            label="Today's Attendance"
+            label={t("Today's Attendance")}
             value={`${dashboard.overallAttendanceToday}%`}
             subtext="School-wide"
             icon={<AttendanceIcon />}
@@ -155,7 +156,7 @@ export const PrincipalDashboardPage: React.FC = () => {
         </Grid>
         <Grid item xs={12} sm={6} md={4}>
           <MetricCard
-            label="Academic Performance"
+            label={t('Academic Performance')}
             value={`${schoolAcademicAvg}%`}
             subtext="School-wide average"
             icon={<PerformanceIcon />}
@@ -165,7 +166,7 @@ export const PrincipalDashboardPage: React.FC = () => {
         </Grid>
         <Grid item xs={12} sm={6} md={4}>
           <MetricCard
-            label="Pending Approvals"
+            label={t('Pending Approvals')}
             value={totalApprovals}
             subtext="All workflows"
             icon={<ApprovalIcon />}

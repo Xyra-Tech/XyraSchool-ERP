@@ -34,10 +34,12 @@ import {
   LoadingState,
   MetricCard,
   StatusBadge,
+  useLanguage,
 } from '@xyratech/shared-ui';
 
 export const ParentDashboardPage: React.FC = () => {
   const navigate = useNavigate();
+  const { t, formatDate } = useLanguage();
   const {
     user,
     linkedChildren,
@@ -48,6 +50,7 @@ export const ParentDashboardPage: React.FC = () => {
     bundleError,
     refreshBundle,
     unreadNotificationCount,
+    schoolContext,
   } = usePortal();
 
   if (bundleLoading && !bundle) return <LoadingState lines={4} />;
@@ -55,7 +58,7 @@ export const ParentDashboardPage: React.FC = () => {
   if (!user || !bundle) {
     return (
       <EmptyState
-        title="Welcome to XyraTech Parent Portal"
+        title={schoolContext?.branding?.displayName || t('Parent Portal')}
         description="No active student record is currently linked to your parent account. As soon as your ward is admitted and enrolled by school administration, their live attendance, timetable, exam results, and fee schedules will appear right here."
       />
     );
@@ -66,7 +69,7 @@ export const ParentDashboardPage: React.FC = () => {
   const latestExam = examinations[0];
   const upcomingExamsCount = events.filter((e) => e.category === 'Examination').length;
   const upcomingEventsCount = events.length;
-  const todayFormatted = formatDisplayDate(new Date().toISOString().slice(0, 10));
+  const todayFormatted = formatDate(new Date());
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
@@ -101,10 +104,10 @@ export const ParentDashboardPage: React.FC = () => {
               </Avatar>
               <Box>
                 <Typography variant="h5" color="#0f172a">
-                  Welcome back, {user.fullName}
+                  {t('Welcome back,')} {user.fullName}
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
-                  {todayFormatted} &nbsp;•&nbsp; Viewing{' '}
+                  {todayFormatted} &nbsp;•&nbsp;{' '}
                   <strong>
                     {student.fullName} ({student.className} – {student.section})
                   </strong>
@@ -115,7 +118,7 @@ export const ParentDashboardPage: React.FC = () => {
             <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
               <Chip
                 icon={<BellIcon sx={{ fontSize: 16 }} />}
-                label={`${unreadNotificationCount} Unread Alerts`}
+                label={`${unreadNotificationCount} ${t('Unread Alerts')}`}
                 onClick={() => navigate('/portal/parent/announcements')}
                 sx={{ bgcolor: '#f0f9ff', color: '#0369a1', fontWeight: 600 }}
               />
@@ -124,7 +127,7 @@ export const ParentDashboardPage: React.FC = () => {
                 size="small"
                 onClick={() => navigate('/portal/parent/student-profile')}
               >
-                Open Student Profile
+                {t('Open Student Profile')}
               </Button>
             </Box>
           </Box>
@@ -143,14 +146,14 @@ export const ParentDashboardPage: React.FC = () => {
           }}
         >
           <Typography variant="subtitle1" fontWeight={700}>
-            Linked Children ({linkedChildren.length})
+            {t('Linked Children')} ({linkedChildren.length})
           </Typography>
           <Button
             size="small"
             endIcon={<ArrowIcon fontSize="small" />}
             onClick={() => navigate('/portal/parent/children')}
           >
-            Manage Children
+            {t('Manage Children')}
           </Button>
         </Box>
         <Divider />
@@ -215,7 +218,7 @@ export const ParentDashboardPage: React.FC = () => {
                           startIcon={<SwitchIcon />}
                           onClick={() => selectChild(child.studentId)}
                         >
-                          Switch Child
+                          {t('Switch Child')}
                         </Button>
                       )}
                     </Box>
@@ -231,7 +234,7 @@ export const ParentDashboardPage: React.FC = () => {
       <Grid container spacing={2}>
         <Grid item xs={12} sm={6} md={3}>
           <MetricCard
-            label="Attendance Percentage"
+            label={t('Attendance Percentage')}
             value={`${attStats.percentage}%`}
             subtext={`${attStats.presentDays} / ${attStats.workingDays} working days`}
             icon={<AttendanceIcon fontSize="small" />}
@@ -241,7 +244,7 @@ export const ParentDashboardPage: React.FC = () => {
         </Grid>
         <Grid item xs={12} sm={6} md={3}>
           <MetricCard
-            label="Upcoming Examinations"
+            label={t('Upcoming Examinations')}
             value={upcomingExamsCount}
             subtext="Next: PA-II on 18 Dec 2026"
             icon={<ExamIcon fontSize="small" />}
@@ -251,7 +254,7 @@ export const ParentDashboardPage: React.FC = () => {
         </Grid>
         <Grid item xs={12} sm={6} md={3}>
           <MetricCard
-            label="Pending Fee Balance"
+            label={t('Pending Fee Balance')}
             value={formatCurrencyINR(fees?.pendingBalance || 0)}
             subtext={
               fees && fees.pendingBalance > 0 && fees.nextDueDate
@@ -265,7 +268,7 @@ export const ParentDashboardPage: React.FC = () => {
         </Grid>
         <Grid item xs={12} sm={6} md={3}>
           <MetricCard
-            label="Upcoming Events"
+            label={t('Upcoming Events')}
             value={upcomingEventsCount}
             subtext={`Next: ${events[0]?.title.slice(0, 26) || 'None'}`}
             icon={<EventIcon fontSize="small" />}
@@ -281,10 +284,10 @@ export const ParentDashboardPage: React.FC = () => {
           <Card sx={{ height: '100%' }}>
             <Box sx={{ px: 2.25, py: 1.5, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <Typography variant="subtitle2" fontWeight={700}>
-                Academic Overview
+                {t('Academic Overview')}
               </Typography>
               <Button size="small" onClick={() => navigate('/portal/parent/examinations')}>
-                Report Cards
+                {t('Report Cards')}
               </Button>
             </Box>
             <Divider />

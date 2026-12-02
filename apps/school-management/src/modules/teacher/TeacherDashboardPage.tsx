@@ -37,6 +37,7 @@ import {
   LoadingState,
   MetricCard,
   StatusBadge,
+  useLanguage,
 } from '@xyratech/shared-ui';
 import { useStaff, useTeacherBasePath } from '../../shared/hooks/useStaff';
 
@@ -44,6 +45,7 @@ export const TeacherDashboardPage: React.FC = () => {
   const navigate = useNavigate();
   const basePath = useTeacherBasePath();
   const { user } = useStaff();
+  const { t } = useLanguage();
   const [data, setData] = useState<TeacherDashboardBundle | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -97,7 +99,7 @@ export const TeacherDashboardPage: React.FC = () => {
               </Avatar>
               <Box>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                  <Typography variant="h5">Welcome back, {user.fullName}</Typography>
+                  <Typography variant="h5">{t('Welcome back,')} {user.fullName}</Typography>
                   <Chip
                     size="small"
                     label={user.teacherType?.replace(/_/g, ' ') || 'TEACHER'}
@@ -124,7 +126,7 @@ export const TeacherDashboardPage: React.FC = () => {
             <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
               {user.classTeacherOf && (
                 <Button size="small" variant="outlined" onClick={() => navigate(`${basePath}/class-teacher`)}>
-                  Class Teacher Hub
+                  {t('Class Teacher Hub')}
                 </Button>
               )}
               <Button
@@ -134,14 +136,14 @@ export const TeacherDashboardPage: React.FC = () => {
                 onClick={() => navigate(`${basePath}/attendance`)}
                 sx={{ bgcolor: '#0284c7' }}
               >
-                Mark Attendance
+                {t('Mark Attendance')}
               </Button>
               <Button
                 variant="outlined"
                 size="small"
                 onClick={() => navigate(`${basePath}/assignment-evaluation`)}
               >
-                Evaluate Submissions
+                {t('Evaluate Submissions')}
               </Button>
             </Box>
           </Box>
@@ -152,9 +154,9 @@ export const TeacherDashboardPage: React.FC = () => {
       <Grid container spacing={2}>
         <Grid item xs={12} sm={6} md={3}>
           <MetricCard
-            label="Total Assigned Classes"
+            label={t('Total Assigned Classes')}
             value={data.stats.assignedClassesCount}
-            subtext={user.classTeacherOf ? `Class Teacher ${user.classTeacherOf}` : 'Teaching sections'}
+            subtext={user.classTeacherOf ? `${t('Class Teacher')} ${user.classTeacherOf}` : 'Teaching sections'}
             icon={<ClassIcon />}
             tone="azure"
             onClick={() => navigate(`${basePath}/classes`)}
@@ -162,7 +164,7 @@ export const TeacherDashboardPage: React.FC = () => {
         </Grid>
         <Grid item xs={12} sm={6} md={3}>
           <MetricCard
-            label="Total Assigned Subjects"
+            label={t('Total Assigned Subjects')}
             value={data.stats.assignedSubjectsCount}
             subtext="Curriculum allocations"
             icon={<SubjectIcon />}
@@ -172,7 +174,7 @@ export const TeacherDashboardPage: React.FC = () => {
         </Grid>
         <Grid item xs={12} sm={6} md={3}>
           <MetricCard
-            label="Today's Periods"
+            label={t("Today's Periods")}
             value={data.stats.todayClassesCount}
             subtext="Scheduled classes"
             icon={<ScheduleIcon />}
@@ -182,7 +184,7 @@ export const TeacherDashboardPage: React.FC = () => {
         </Grid>
         <Grid item xs={12} sm={6} md={3}>
           <MetricCard
-            label="Assigned Students"
+            label={t('Assigned Students')}
             value={data.stats.totalAssignedStudents}
             subtext="Active roster count"
             icon={<StudentIcon />}
@@ -192,7 +194,7 @@ export const TeacherDashboardPage: React.FC = () => {
         </Grid>
         <Grid item xs={12} sm={6} md={3}>
           <MetricCard
-            label="Attendance Pending"
+            label={t('Attendance Pending')}
             value={data.stats.attendancePendingCount}
             subtext="Sections due today"
             icon={<AttendanceIcon />}
@@ -202,7 +204,7 @@ export const TeacherDashboardPage: React.FC = () => {
         </Grid>
         <Grid item xs={12} sm={6} md={3}>
           <MetricCard
-            label="Homework Pending"
+            label={t('Homework Pending')}
             value={data.stats.homeworkPendingEvaluationCount}
             subtext="Awaiting evaluation"
             icon={<HomeworkIcon />}

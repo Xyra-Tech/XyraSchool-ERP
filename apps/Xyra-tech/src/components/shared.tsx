@@ -1,5 +1,6 @@
 import React from 'react';
 import { Box, Card, Chip, Stack, Typography } from '@mui/material';
+import { useLanguage } from '@xyratech/shared-ui';
 import type { SchoolStatus } from '../types';
 
 export function PageHeader({
@@ -51,11 +52,12 @@ const STATUS_STYLES: Record<string, { bg: string; color: string; label: string }
 };
 
 export function StatusChip({ status }: { status: SchoolStatus | string }) {
+  const { t } = useLanguage();
   const style = STATUS_STYLES[status] || { bg: '#eef1f6', color: '#556070', label: status };
   return (
     <Chip
       size="small"
-      label={style.label}
+      label={t(style.label)}
       sx={{ bgcolor: style.bg, color: style.color, fontWeight: 600, fontSize: 12 }}
     />
   );
@@ -125,7 +127,8 @@ export function EmptyState({ title, description }: { title: string; description?
 
 export function formatDate(value?: string | null): string {
   if (!value) return '—';
-  return new Date(value).toLocaleDateString('en-IN', {
+  const locale = typeof document !== 'undefined' && document.documentElement.lang === 'ta' ? 'ta-IN' : 'en-IN';
+  return new Date(value).toLocaleDateString(locale, {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
@@ -134,7 +137,8 @@ export function formatDate(value?: string | null): string {
 
 export function formatDateTime(value?: string | null): string {
   if (!value) return '—';
-  return new Date(value).toLocaleString('en-IN', {
+  const locale = typeof document !== 'undefined' && document.documentElement.lang === 'ta' ? 'ta-IN' : 'en-IN';
+  return new Date(value).toLocaleString(locale, {
     day: '2-digit',
     month: 'short',
     year: 'numeric',

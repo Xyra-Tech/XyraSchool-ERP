@@ -32,11 +32,13 @@ import {
   LoadingState,
   MetricCard,
   StatusBadge,
+  useLanguage,
 } from '@xyratech/shared-ui';
 
 export const StudentDashboardPage: React.FC = () => {
   const navigate = useNavigate();
   const { bundle, bundleLoading, bundleError, refreshBundle } = usePortal();
+  const { t } = useLanguage();
 
   if (bundleLoading && !bundle) return <LoadingState lines={4} />;
   if (bundleError) return <ErrorState message={bundleError} onRetry={refreshBundle} />;
@@ -90,9 +92,9 @@ export const StudentDashboardPage: React.FC = () => {
                 {student.lastName[0]}
               </Avatar>
               <Box>
-                <Typography variant="h5">Welcome, {student.fullName}</Typography>
+                <Typography variant="h5">{t('Welcome,')} {student.fullName}</Typography>
                 <Typography variant="body2" color="text.secondary" fontWeight={500}>
-                  {student.className} – Section {student.section} &nbsp;•&nbsp; Admission No:{' '}
+                  {student.className} – {t('Section')} {student.section} &nbsp;•&nbsp; {t('Admission Number')}:{' '}
                   <strong>{student.admissionNumber}</strong> &nbsp;•&nbsp; AY {student.academicYear}
                 </Typography>
               </Box>
@@ -104,7 +106,7 @@ export const StudentDashboardPage: React.FC = () => {
                 size="small"
                 onClick={() => navigate('/portal/student/timetable')}
               >
-                Full Timetable
+                {t('Full Timetable')}
               </Button>
               <Button
                 variant="contained"
@@ -112,7 +114,7 @@ export const StudentDashboardPage: React.FC = () => {
                 onClick={() => navigate('/portal/student/homework')}
                 sx={{ bgcolor: '#0284c7' }}
               >
-                View Assignments ({pendingHw.length})
+                {t('Homework')} ({pendingHw.length})
               </Button>
             </Box>
           </Box>
@@ -123,7 +125,7 @@ export const StudentDashboardPage: React.FC = () => {
       <Grid container spacing={2}>
         <Grid item xs={12} sm={6} md={3}>
           <MetricCard
-            label="Attendance Percentage"
+            label={t('Attendance Percentage')}
             value={`${attStats.percentage}%`}
             subtext={`${attStats.presentDays} / ${attStats.workingDays} working days`}
             icon={<AttendanceIcon fontSize="small" />}
@@ -133,9 +135,9 @@ export const StudentDashboardPage: React.FC = () => {
         </Grid>
         <Grid item xs={12} sm={6} md={3}>
           <MetricCard
-            label="Academic Performance"
+            label={t('Academic Performance')}
             value={latestExam ? `${latestExam.percentage}%` : 'N/A'}
-            subtext={latestExam ? `Grade ${latestExam.grade} • ${latestExam.examName}` : 'No exams'}
+            subtext={latestExam ? `${t('Grade')} ${latestExam.grade} • ${latestExam.examName}` : 'No exams'}
             icon={<PerfIcon fontSize="small" />}
             tone="azure"
             onClick={() => navigate('/portal/student/results')}
@@ -143,7 +145,7 @@ export const StudentDashboardPage: React.FC = () => {
         </Grid>
         <Grid item xs={12} sm={6} md={3}>
           <MetricCard
-            label="Upcoming Examinations"
+            label={t('Upcoming Examinations')}
             value={upcomingExamsCount}
             subtext="Next: Periodic Assessment – II"
             icon={<ExamIcon fontSize="small" />}
@@ -153,7 +155,7 @@ export const StudentDashboardPage: React.FC = () => {
         </Grid>
         <Grid item xs={12} sm={6} md={3}>
           <MetricCard
-            label="Pending Assignments"
+            label={t('Pending Assignments')}
             value={pendingHw.length}
             subtext={`${completedHw.length} completed this term`}
             icon={<HomeworkIcon fontSize="small" />}

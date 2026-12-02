@@ -17,7 +17,7 @@ export const TeacherStudentProfilePage: React.FC = () => {
   const { studentId } = useParams<{ studentId?: string }>();
   const navigate = useNavigate();
   const basePath = useTeacherBasePath();
-  const { notify } = useStaff();
+  const { notify, schoolContext } = useStaff();
 
   const [directory, setDirectory] = useState<TeacherStudentListItem[]>([]);
   const [selectedId, setSelectedId] = useState<string>(studentId || '');
@@ -115,6 +115,7 @@ export const TeacherStudentProfilePage: React.FC = () => {
           examinations={profileData.examinations}
           homework={profileData.homework}
           canViewParentContact={profileData.canViewParentContact}
+          branding={schoolContext?.branding}
           onViewFullExams={() => navigate(`${basePath}/examinations`)}
           onDownloadedReportCard={(name) => notify(`Report card exported for ${name}.`, 'success')}
         />

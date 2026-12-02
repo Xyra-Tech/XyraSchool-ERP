@@ -31,10 +31,12 @@ import {
   ErrorState,
   LoadingState,
   StatusBadge,
+  useLanguage,
 } from '@xyratech/shared-ui';
 
 export const HomeworkPage: React.FC = () => {
   const { bundle, bundleLoading, bundleError, refreshBundle, submitHomework, notify } = usePortal();
+  const { t } = useLanguage();
   const [statusFilter, setStatusFilter] = useState<'ALL' | HomeworkStatus>('ALL');
   const [search, setSearch] = useState('');
 
@@ -64,7 +66,7 @@ export const HomeworkPage: React.FC = () => {
   if (!bundle) {
     return (
       <EmptyState
-        title="No Homework Assigned"
+        title={t('No Homework Assigned')}
         description="No assignments or homework tasks found for this student account yet."
       />
     );

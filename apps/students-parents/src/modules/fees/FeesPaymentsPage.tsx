@@ -33,16 +33,18 @@ import {
   LoadingState,
   MetricCard,
   StatusBadge,
+  useLanguage,
 } from '@xyratech/shared-ui';
 
 export const FeesPaymentsPage: React.FC = () => {
   const navigate = useNavigate();
   const { user, bundle, bundleLoading, bundleError, refreshBundle } = usePortal();
+  const { t } = useLanguage();
 
   if (user?.role !== 'PARENT') {
     return (
       <AccessDeniedState
-        title="Parent-Only Financial Section"
+        title={t('Parent-Only Financial Section')}
         message="Fee structures, balances, and payment records are restricted to authenticated Parent accounts."
       />
     );
@@ -53,7 +55,7 @@ export const FeesPaymentsPage: React.FC = () => {
   if (!bundle || !bundle.fees) {
     return (
       <EmptyState
-        title="No Fee Schedule Available"
+        title={t('No Fee Schedule Available')}
         description="No active student record or fee schedule is linked to your account yet. When school administration admits or links your ward, fee breakdown and payment receipts will be accessible here."
       />
     );
@@ -66,7 +68,7 @@ export const FeesPaymentsPage: React.FC = () => {
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1.5 }}>
         <Box>
-          <Typography variant="h5">Fees & Payments — {student.fullName}</Typography>
+          <Typography variant="h5">{t('Fees & Payments')} — {student.fullName}</Typography>
           <Typography variant="body2" color="text.secondary">
             Annual fee structure, paid amounts, pending balances, and upcoming instalments
           </Typography>
@@ -77,7 +79,7 @@ export const FeesPaymentsPage: React.FC = () => {
           startIcon={<HistoryIcon />}
           onClick={() => navigate('/portal/parent/payment-history')}
         >
-          View Payment History & Receipts
+          {t('View Payment History & Receipts')}
         </Button>
       </Box>
 
@@ -91,7 +93,7 @@ export const FeesPaymentsPage: React.FC = () => {
       <Grid container spacing={2}>
         <Grid item xs={12} sm={6} md={3}>
           <MetricCard
-            label="Total Annual Fees"
+            label={t('Total Annual Fees')}
             value={formatCurrencyINR(fees.totalFees, cur)}
             subtext={`AY ${student.academicYear}`}
             icon={<TotalIcon fontSize="small" />}
@@ -100,7 +102,7 @@ export const FeesPaymentsPage: React.FC = () => {
         </Grid>
         <Grid item xs={12} sm={6} md={3}>
           <MetricCard
-            label="Paid Amount"
+            label={t('Paid Amount')}
             value={formatCurrencyINR(fees.paidFees, cur)}
             subtext={`${fees.payments.length} verified payments`}
             icon={<PaidIcon fontSize="small" />}
@@ -109,7 +111,7 @@ export const FeesPaymentsPage: React.FC = () => {
         </Grid>
         <Grid item xs={12} sm={6} md={3}>
           <MetricCard
-            label="Pending Balance"
+            label={t('Pending Balance')}
             value={formatCurrencyINR(fees.pendingBalance, cur)}
             subtext={fees.pendingBalance > 0 ? 'Balance due' : 'All dues settled'}
             icon={<PendingIcon fontSize="small" />}
@@ -118,7 +120,7 @@ export const FeesPaymentsPage: React.FC = () => {
         </Grid>
         <Grid item xs={12} sm={6} md={3}>
           <MetricCard
-            label="Next Due Date"
+            label={t('Next Due Date')}
             value={fees.nextDueDate ? formatShortDate(fees.nextDueDate) : 'None'}
             subtext={fees.pendingBalance > 0 ? 'Upcoming instalment' : 'No pending due'}
             icon={<DueIcon fontSize="small" />}
@@ -133,7 +135,7 @@ export const FeesPaymentsPage: React.FC = () => {
           <Card sx={{ height: '100%' }}>
             <Box sx={{ px: 2.5, py: 1.5 }}>
               <Typography variant="subtitle1" fontWeight={700}>
-                Fee Structure Breakdown
+                {t('Fee Structure Breakdown')}
               </Typography>
             </Box>
             <Divider />
@@ -142,11 +144,11 @@ export const FeesPaymentsPage: React.FC = () => {
                 <Table size="small">
                   <TableHead sx={{ bgcolor: '#f8fafc' }}>
                     <TableRow>
-                      <TableCell sx={{ fontWeight: 600 }}>Category</TableCell>
+                      <TableCell sx={{ fontWeight: 600 }}>{t('Category')}</TableCell>
                       <TableCell align="right" sx={{ fontWeight: 600 }}>Annual</TableCell>
-                      <TableCell align="right" sx={{ fontWeight: 600 }}>Paid</TableCell>
-                      <TableCell align="right" sx={{ fontWeight: 600 }}>Pending</TableCell>
-                      <TableCell sx={{ fontWeight: 600 }}>Status</TableCell>
+                      <TableCell align="right" sx={{ fontWeight: 600 }}>{t('Paid')}</TableCell>
+                      <TableCell align="right" sx={{ fontWeight: 600 }}>{t('Pending')}</TableCell>
+                      <TableCell sx={{ fontWeight: 600 }}>{t('Status')}</TableCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>

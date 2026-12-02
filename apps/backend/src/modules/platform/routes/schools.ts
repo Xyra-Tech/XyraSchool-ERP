@@ -633,16 +633,37 @@ schoolsRouter.get(
     if (!bundle) throw new ApiError(404, 'School not found', 'SCHOOL_NOT_FOUND');
 
     const extra = await withAdminDb(req.platformAdmin!.id, async (client) => {
-      const [catalogRes, ovrRes, invRes, payRes, evtRes] = await Promise.all([
+      const [catalogRes, ovrRes, roleRestrRes, roleHistRes, groupMemRes, invRes, payRes, evtRes] = await Promise.all([
         client.query(`select key, name, description, category, depends_on, is_available from feature_catalog order by category, name`),
         client.query(`select * from school_feature_overrides where school_id = $1 order by updated_at desc`, [schoolId]),
+        client.query(`select * from school_role_feature_restrictions where school_id = $1 order by updated_at desc`, [schoolId]),
+        client.query(`select * from role_restriction_history where school_id = $1 order by created_at desc limit 50`, [schoolId]),
+        client.query(
+          `select g.*, gf.feature_key as gf_key, gf.enabled as gf_enabled, gf.expires_at as gf_expires_at, gf.reason as gf_reason
+           from school_group_memberships m
+           join school_groups g on g.id = m.group_id
+           left join school_group_feature_settings gf on gf.group_id = g.id
+           where m.school_id = $1`,
+          [schoolId]
+        ),
         client.query(`select * from subscription_invoices where school_id = $1 order by created_at desc limit 50`, [schoolId]),
         client.query(`select * from subscription_payments where school_id = $1 order by paid_at desc limit 50`, [schoolId]),
         client.query(`select * from subscription_events where school_id = $1 order by created_at desc limit 50`, [schoolId]),
       ]);
+      const groupFeatures = groupMemRes.rows
+        .filter((r) => Boolean(r.gf_key))
+        .map((r) => ({
+          feature_key: r.gf_key,
+          enabled: r.gf_enabled,
+          expires_at: r.gf_expires_at,
+          reason: r.gf_reason,
+        }));
       return {
         catalog: catalogRes.rows,
         overrides: ovrRes.rows,
+        roleRestrictions: roleRestrRes.rows,
+        roleRestrictionHistory: roleHistRes.rows,
+        groupFeatures,
         invoices: invRes.rows,
         payments: payRes.rows,
         events: evtRes.rows,
@@ -659,7 +680,7 @@ schoolsRouter.put(
   asyncHandler(async (req, res) => {
     const admin = req.platformAdmin!;
     const schoolId = String(req.params.schoolId);
-    const { displayName, logoUrl, profileImageUrl, primaryColor, secondaryColor, tagline, description } = req.body || {};
+    const { displayName, logoUrl, profileImageUrl, primaryColor, secondaryColor, tagline, description, defaultLanguage } = req.body || {};
 
     await withAdminDb(admin.id, async (client) => {
       await client.query(
@@ -675,6 +696,12 @@ schoolsRouter.put(
          where id = $1`,
         [schoolId, displayName || null, logoUrl || null, profileImageUrl || null, primaryColor || null, secondaryColor || null, tagline || null, description || null]
       );
+      if (defaultLanguage === 'en' || defaultLanguage === 'ta') {
+        await client.query(
+          `update school_settings set default_language = $2, updated_at = now() where school_id = $1`,
+          [schoolId, defaultLanguage]
+        );
+      }
       await writeAudit(client, {
         actorId: admin.id,
         actorEmail: admin.email,
@@ -683,7 +710,7 @@ schoolsRouter.put(
         action: 'SCHOOL_BRANDING_UPDATED',
         targetType: 'school',
         targetId: schoolId,
-        metadata: { displayName, primaryColor, secondaryColor },
+        metadata: { displayName, primaryColor, secondaryColor, defaultLanguage },
       });
     });
 
@@ -750,6 +777,9 @@ schoolsRouter.patch(
       discountPct,
       customStudentLimit,
       customStaffLimit,
+      gracePeriodDays,
+      readOnlyInOverdue,
+      allowSelfRecordExport,
     } = req.body || {};
 
     await withAdminDb(admin.id, async (client) => {
@@ -767,6 +797,9 @@ schoolsRouter.patch(
              discount_pct = coalesce($8, discount_pct),
              custom_student_limit = coalesce($9, custom_student_limit),
              custom_staff_limit = coalesce($10, custom_staff_limit),
+             grace_period_days = coalesce($11, grace_period_days),
+             read_only_in_overdue = coalesce($12, read_only_in_overdue),
+             allow_self_record_export = coalesce($13, allow_self_record_export),
              updated_at = now()
          where school_id = $1`,
         [
@@ -780,12 +813,15 @@ schoolsRouter.patch(
           typeof discountPct === 'number' ? discountPct : null,
           typeof customStudentLimit === 'number' ? customStudentLimit : null,
           typeof customStaffLimit === 'number' ? customStaffLimit : null,
+          typeof gracePeriodDays === 'number' ? gracePeriodDays : null,
+          typeof readOnlyInOverdue === 'boolean' ? readOnlyInOverdue : null,
+          typeof allowSelfRecordExport === 'boolean' ? allowSelfRecordExport : null,
         ]
       );
       await client.query(
         `insert into subscription_events (school_id, event_type, actor_email, details)
          values ($1, 'SUBSCRIPTION_UPDATED', $2, $3::jsonb)`,
-        [schoolId, admin.email, JSON.stringify({ planCode, status, paymentStatus, discountPct })]
+        [schoolId, admin.email, JSON.stringify({ planCode, status, paymentStatus, discountPct, gracePeriodDays, readOnlyInOverdue })]
       );
       await writeAudit(client, {
         actorId: admin.id,
@@ -795,7 +831,100 @@ schoolsRouter.patch(
         action: 'SCHOOL_SUBSCRIPTION_UPDATED',
         targetType: 'subscription',
         targetId: schoolId,
-        metadata: { planCode, status, paymentStatus, discountPct },
+        metadata: { planCode, status, paymentStatus, discountPct, gracePeriodDays, readOnlyInOverdue },
+      });
+    });
+
+    const bundle = await getSchoolBrandingAndEntitlements(schoolId);
+    res.json({ success: true, data: bundle });
+  })
+);
+
+schoolsRouter.put(
+  '/:schoolId/role-restrictions',
+  requirePermission('platform.schools.update'),
+  asyncHandler(async (req, res) => {
+    const admin = req.platformAdmin!;
+    const schoolId = String(req.params.schoolId);
+    const { featureKey, roles, enabled, expiresAt, reason } = req.body || {};
+    const roleList: string[] = Array.isArray(roles)
+      ? roles.map((r) => String(r).trim()).filter(Boolean)
+      : req.body?.roleCode
+        ? [String(req.body.roleCode).trim()]
+        : [];
+
+    if (!featureKey || roleList.length === 0 || typeof enabled !== 'boolean') {
+      throw new ApiError(422, 'featureKey, roles (non-empty array), and enabled (boolean) are required', 'VALIDATION_ERROR');
+    }
+
+    await withAdminDb(admin.id, async (client) => {
+      for (const roleCode of roleList) {
+        await client.query(
+          `insert into school_role_feature_restrictions (school_id, feature_key, role_code, enabled, expires_at, reason, updated_by)
+           values ($1, $2, $3, $4, $5::timestamptz, $6, $7)
+           on conflict (school_id, feature_key, role_code) do update
+             set enabled = excluded.enabled, expires_at = excluded.expires_at, reason = excluded.reason,
+                 updated_by = excluded.updated_by, updated_at = now()`,
+          [schoolId, featureKey, roleCode, enabled, expiresAt || null, reason || null, admin.email]
+        );
+        await client.query(
+          `insert into role_restriction_history (school_id, feature_key, role_code, enabled, expires_at, reason, actor_email)
+           values ($1, $2, $3, $4, $5::timestamptz, $6, $7)`,
+          [schoolId, featureKey, roleCode, enabled, expiresAt || null, reason || null, admin.email]
+        );
+      }
+      await client.query(
+        `insert into subscription_events (school_id, event_type, actor_email, details)
+         values ($1, 'ROLE_RESTRICTION_UPDATED', $2, $3::jsonb)`,
+        [schoolId, admin.email, JSON.stringify({ featureKey, roles: roleList, enabled, expiresAt, reason })]
+      );
+      await writeAudit(client, {
+        actorId: admin.id,
+        actorEmail: admin.email,
+        actorRole: admin.roles[0] || 'SUPER_ADMIN',
+        schoolId,
+        action: 'SCHOOL_ROLE_RESTRICTION_UPDATED',
+        targetType: 'role_restriction',
+        targetId: featureKey,
+        metadata: { roles: roleList, enabled, expiresAt, reason },
+      });
+    });
+
+    const bundle = await getSchoolBrandingAndEntitlements(schoolId);
+    res.json({ success: true, data: bundle });
+  })
+);
+
+schoolsRouter.delete(
+  '/:schoolId/role-restrictions',
+  requirePermission('platform.schools.update'),
+  asyncHandler(async (req, res) => {
+    const admin = req.platformAdmin!;
+    const schoolId = String(req.params.schoolId);
+    const { featureKey, roleCode, reason } = req.body || {};
+    if (!featureKey || !roleCode) {
+      throw new ApiError(422, 'featureKey and roleCode are required', 'VALIDATION_ERROR');
+    }
+
+    await withAdminDb(admin.id, async (client) => {
+      await client.query(
+        `delete from school_role_feature_restrictions where school_id = $1 and feature_key = $2 and role_code = $3`,
+        [schoolId, featureKey, roleCode]
+      );
+      await client.query(
+        `insert into role_restriction_history (school_id, feature_key, role_code, enabled, reason, actor_email)
+         values ($1, $2, $3, true, $4, $5)`,
+        [schoolId, featureKey, roleCode, reason || 'Role restriction cleared', admin.email]
+      );
+      await writeAudit(client, {
+        actorId: admin.id,
+        actorEmail: admin.email,
+        actorRole: admin.roles[0] || 'SUPER_ADMIN',
+        schoolId,
+        action: 'SCHOOL_ROLE_RESTRICTION_CLEARED',
+        targetType: 'role_restriction',
+        targetId: featureKey,
+        metadata: { roleCode, reason },
       });
     });
 
@@ -865,5 +994,288 @@ schoolsRouter.post(
       return ins.rows[0];
     });
     res.status(201).json({ success: true, data: payment });
+  })
+);
+
+// =============================================================================
+// Trust / Multi-School Group Controls (/api/v1/platform/groups)
+// =============================================================================
+export const groupsRouter = Router();
+groupsRouter.use(requireAuth);
+
+groupsRouter.get(
+  '/',
+  requirePermission('platform.schools.view'),
+  asyncHandler(async (req, res) => {
+    const groups = await withAdminDb(req.platformAdmin!.id, async (client) => {
+      const [gRes, mRes, fRes] = await Promise.all([
+        client.query(`select * from school_groups order by created_at desc`),
+        client.query(
+          `select m.group_id, s.id, s.code, s.name, s.city, s.state, s.status, s.plan_code
+           from school_group_memberships m
+           join schools s on s.id = m.school_id
+           order by s.name`
+        ),
+        client.query(`select * from school_group_feature_settings order by feature_key`),
+      ]);
+      return gRes.rows.map((g) => ({
+        ...g,
+        schools: mRes.rows.filter((m) => m.group_id === g.id),
+        features: fRes.rows.filter((f) => f.group_id === g.id),
+      }));
+    });
+    res.json({ success: true, data: groups });
+  })
+);
+
+groupsRouter.post(
+  '/',
+  requirePermission('platform.schools.create'),
+  asyncHandler(async (req, res) => {
+    const admin = req.platformAdmin!;
+    const { name, code, description = '', sharedPlanCode, schoolIds = [] } = req.body || {};
+    if (!name || !code) {
+      throw new ApiError(422, 'Group name and unique code are required', 'VALIDATION_ERROR');
+    }
+
+    const group = await withAdminDb(admin.id, async (client) => {
+      const ins = await client.query(
+        `insert into school_groups (name, code, description, shared_plan_code, created_by)
+         values ($1, $2, $3, $4, $5) returning *`,
+        [String(name).trim(), String(code).trim().toUpperCase(), String(description), sharedPlanCode || null, admin.id]
+      );
+      const grp = ins.rows[0];
+      if (Array.isArray(schoolIds)) {
+        for (const sid of schoolIds) {
+          await client.query(
+            `insert into school_group_memberships (group_id, school_id, added_by)
+             values ($1, $2, $3)
+             on conflict (school_id) do update set group_id = excluded.group_id, added_by = excluded.added_by, added_at = now()`,
+            [grp.id, sid, admin.email]
+          );
+        }
+      }
+      await client.query(
+        `insert into school_group_audit_logs (group_id, actor_email, action, target_id, details)
+         values ($1, $2, 'GROUP_CREATED', $3, $4::jsonb)`,
+        [grp.id, admin.email, grp.code, JSON.stringify({ name, sharedPlanCode, schoolIds })]
+      );
+      await writeAudit(client, {
+        actorId: admin.id,
+        actorEmail: admin.email,
+        actorRole: admin.roles[0] || 'SUPER_ADMIN',
+        action: 'SCHOOL_GROUP_CREATED',
+        targetType: 'school_group',
+        targetId: grp.id,
+        metadata: { name, code: grp.code, sharedPlanCode },
+      });
+      return grp;
+    });
+    res.status(201).json({ success: true, data: group });
+  })
+);
+
+groupsRouter.get(
+  '/:groupId',
+  requirePermission('platform.schools.view'),
+  asyncHandler(async (req, res) => {
+    const groupId = String(req.params.groupId);
+    const data = await withAdminDb(req.platformAdmin!.id, async (client) => {
+      const [gRes, mRes, fRes, aRes] = await Promise.all([
+        client.query(`select * from school_groups where id = $1 limit 1`, [groupId]),
+        client.query(
+          `select m.id as membership_id, m.added_at, m.added_by, s.*
+           from school_group_memberships m
+           join schools s on s.id = m.school_id
+           where m.group_id = $1
+           order by s.name`,
+          [groupId]
+        ),
+        client.query(`select * from school_group_feature_settings where group_id = $1 order by feature_key`, [groupId]),
+        client.query(`select * from school_group_audit_logs where group_id = $1 order by created_at desc limit 100`, [groupId]),
+      ]);
+      if (!gRes.rows[0]) return null;
+      return {
+        ...gRes.rows[0],
+        schools: mRes.rows,
+        features: fRes.rows,
+        auditLogs: aRes.rows,
+      };
+    });
+    if (!data) throw new ApiError(404, 'School group not found', 'GROUP_NOT_FOUND');
+    res.json({ success: true, data });
+  })
+);
+
+groupsRouter.post(
+  '/:groupId/schools',
+  requirePermission('platform.schools.update'),
+  asyncHandler(async (req, res) => {
+    const admin = req.platformAdmin!;
+    const groupId = String(req.params.groupId);
+    const schoolIds: string[] = Array.isArray(req.body?.schoolIds)
+      ? req.body.schoolIds
+      : req.body?.schoolId
+        ? [String(req.body.schoolId)]
+        : [];
+    if (schoolIds.length === 0) {
+      throw new ApiError(422, 'schoolId or schoolIds array is required', 'VALIDATION_ERROR');
+    }
+
+    await withAdminDb(admin.id, async (client) => {
+      for (const sid of schoolIds) {
+        await client.query(
+          `insert into school_group_memberships (group_id, school_id, added_by)
+           values ($1, $2, $3)
+           on conflict (school_id) do update set group_id = excluded.group_id, added_by = excluded.added_by, added_at = now()`,
+          [groupId, sid, admin.email]
+        );
+      }
+      await client.query(
+        `insert into school_group_audit_logs (group_id, actor_email, action, target_id, details)
+         values ($1, $2, 'SCHOOLS_ADDED_TO_GROUP', $1, $3::jsonb)`,
+        [groupId, admin.email, JSON.stringify({ schoolIds })]
+      );
+      await writeAudit(client, {
+        actorId: admin.id,
+        actorEmail: admin.email,
+        actorRole: admin.roles[0] || 'SUPER_ADMIN',
+        action: 'SCHOOL_GROUP_MEMBER_ADDED',
+        targetType: 'school_group',
+        targetId: groupId,
+        metadata: { schoolIds },
+      });
+    });
+
+    res.json({ success: true, message: 'Schools added to trust/group.' });
+  })
+);
+
+groupsRouter.delete(
+  '/:groupId/schools/:schoolId',
+  requirePermission('platform.schools.update'),
+  asyncHandler(async (req, res) => {
+    const admin = req.platformAdmin!;
+    const groupId = String(req.params.groupId);
+    const schoolId = String(req.params.schoolId);
+
+    await withAdminDb(admin.id, async (client) => {
+      await client.query(
+        `delete from school_group_memberships where group_id = $1 and school_id = $2`,
+        [groupId, schoolId]
+      );
+      await client.query(
+        `insert into school_group_audit_logs (group_id, actor_email, action, target_id, details)
+         values ($1, $2, 'SCHOOL_REMOVED_FROM_GROUP', $3, '{}'::jsonb)`,
+        [groupId, admin.email, schoolId]
+      );
+      await writeAudit(client, {
+        actorId: admin.id,
+        actorEmail: admin.email,
+        actorRole: admin.roles[0] || 'SUPER_ADMIN',
+        schoolId,
+        action: 'SCHOOL_GROUP_MEMBER_REMOVED',
+        targetType: 'school_group',
+        targetId: groupId,
+        metadata: { schoolId },
+      });
+    });
+
+    res.json({ success: true, message: 'School removed from group.' });
+  })
+);
+
+groupsRouter.put(
+  '/:groupId/features',
+  requirePermission('platform.schools.update'),
+  asyncHandler(async (req, res) => {
+    const admin = req.platformAdmin!;
+    const groupId = String(req.params.groupId);
+    const { featureKey, enabled, expiresAt, reason } = req.body || {};
+    if (!featureKey || typeof enabled !== 'boolean') {
+      throw new ApiError(422, 'featureKey and enabled (boolean) are required', 'VALIDATION_ERROR');
+    }
+
+    await withAdminDb(admin.id, async (client) => {
+      await client.query(
+        `insert into school_group_feature_settings (group_id, feature_key, enabled, expires_at, reason, updated_by)
+         values ($1, $2, $3, $4::timestamptz, $5, $6)
+         on conflict (group_id, feature_key) do update
+           set enabled = excluded.enabled, expires_at = excluded.expires_at, reason = excluded.reason,
+               updated_by = excluded.updated_by, updated_at = now()`,
+        [groupId, featureKey, enabled, expiresAt || null, reason || null, admin.email]
+      );
+      await client.query(
+        `insert into school_group_audit_logs (group_id, actor_email, action, target_id, details)
+         values ($1, $2, 'GROUP_FEATURE_UPDATED', $3, $4::jsonb)`,
+        [groupId, admin.email, featureKey, JSON.stringify({ enabled, expiresAt, reason })]
+      );
+      await client.query(
+        `insert into subscription_events (school_id, event_type, actor_email, details)
+         select m.school_id, 'GROUP_FEATURE_SETTING', $2, $3::jsonb
+         from school_group_memberships m where m.group_id = $1`,
+        [groupId, admin.email, JSON.stringify({ groupId, featureKey, enabled, expiresAt, reason })]
+      );
+      await writeAudit(client, {
+        actorId: admin.id,
+        actorEmail: admin.email,
+        actorRole: admin.roles[0] || 'SUPER_ADMIN',
+        action: 'SCHOOL_GROUP_FEATURE_UPDATED',
+        targetType: 'school_group',
+        targetId: groupId,
+        metadata: { featureKey, enabled, expiresAt, reason },
+      });
+    });
+
+    res.json({ success: true, message: 'Group feature configuration updated.' });
+  })
+);
+
+groupsRouter.put(
+  '/:groupId/subscription',
+  requirePermission('platform.schools.update'),
+  asyncHandler(async (req, res) => {
+    const admin = req.platformAdmin!;
+    const groupId = String(req.params.groupId);
+    const { sharedPlanCode, status, applyToMembers = true } = req.body || {};
+
+    await withAdminDb(admin.id, async (client) => {
+      await client.query(
+        `update school_groups
+         set shared_plan_code = coalesce($2, shared_plan_code),
+             status = coalesce($3, status),
+             updated_at = now()
+         where id = $1`,
+        [groupId, sharedPlanCode || null, status || null]
+      );
+      if (applyToMembers && sharedPlanCode) {
+        await client.query(
+          `update schools set plan_code = $2, updated_at = now()
+           where id in (select school_id from school_group_memberships where group_id = $1)`,
+          [groupId, sharedPlanCode]
+        );
+        await client.query(
+          `update subscriptions set plan_code = $2, updated_at = now()
+           where school_id in (select school_id from school_group_memberships where group_id = $1)`,
+          [groupId, sharedPlanCode]
+        );
+      }
+      await client.query(
+        `insert into school_group_audit_logs (group_id, actor_email, action, target_id, details)
+         values ($1, $2, 'GROUP_SUBSCRIPTION_UPDATED', $1, $3::jsonb)`,
+        [groupId, admin.email, JSON.stringify({ sharedPlanCode, status, applyToMembers })]
+      );
+      await writeAudit(client, {
+        actorId: admin.id,
+        actorEmail: admin.email,
+        actorRole: admin.roles[0] || 'SUPER_ADMIN',
+        action: 'SCHOOL_GROUP_SUBSCRIPTION_UPDATED',
+        targetType: 'school_group',
+        targetId: groupId,
+        metadata: { sharedPlanCode, status, applyToMembers },
+      });
+    });
+
+    res.json({ success: true, message: 'Group subscription settings updated.' });
   })
 );

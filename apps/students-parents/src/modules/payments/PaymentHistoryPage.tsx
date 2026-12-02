@@ -28,16 +28,18 @@ import {
   PortalDataTable,
   StatusBadge,
   TableColumn,
+  useLanguage,
 } from '@xyratech/shared-ui';
 
 export const PaymentHistoryPage: React.FC = () => {
-  const { user, bundle, bundleLoading, bundleError, refreshBundle, notify } = usePortal();
+  const { user, bundle, bundleLoading, bundleError, refreshBundle, notify, schoolContext } = usePortal();
+  const { t, formatDate } = useLanguage();
   const [selectedReceipt, setSelectedReceipt] = useState<FeePaymentRecord | null>(null);
 
   if (user?.role !== 'PARENT') {
     return (
       <AccessDeniedState
-        title="Parent-Only Payment History"
+        title={t('Parent-Only Payment History')}
         message="Payment transactions and official fee receipts are restricted to authenticated Parent accounts."
       />
     );
@@ -48,7 +50,7 @@ export const PaymentHistoryPage: React.FC = () => {
   if (!bundle || !bundle.fees) {
     return (
       <EmptyState
-        title="No Payment History Available"
+        title={t('No Payment History Available')}
         description="No verified payment records are associated with this account yet."
       />
     );
@@ -56,24 +58,35 @@ export const PaymentHistoryPage: React.FC = () => {
 
   const { fees, student } = bundle;
   const cur = fees.currencySymbol;
+  const schoolName = schoolContext?.branding?.displayName || user.schoolName || 'School';
+  const schoolAddress = [
+    schoolContext?.branding?.addressLine,
+    schoolContext?.branding?.city,
+    schoolContext?.branding?.state,
+  ]
+    .filter(Boolean)
+    .join(', ');
 
   const handleDownloadReceipt = (tx: FeePaymentRecord) => {
     const text = [
-      'XYRATECH PUBLIC ACADEMY — FEE RECEIPT',
+      `${schoolName.toUpperCase()} — ${t('FEE RECEIPT')}`,
+      ...(schoolAddress ? [schoolAddress] : []),
+      ...(schoolContext?.branding?.phone ? [`Tel: ${schoolContext.branding.phone}`] : []),
       '======================================',
-      `Receipt Number:   ${tx.receiptNumber}`,
-      `Transaction ID:   ${tx.transactionId}`,
-      `Date:             ${formatShortDate(tx.paymentDate)}`,
-      `Student:          ${student.fullName} (${student.admissionNumber})`,
-      `Class & Section:  ${student.className} - ${student.section}`,
-      `Fee Description:  ${tx.feeType}`,
-      `Amount Paid:      ${formatCurrencyINR(tx.amount, cur)}`,
-      `Payment Method:   ${tx.method}`,
+      `${t('Receipt Number')}:   ${tx.receiptNumber}`,
+      `${t('Transaction ID')}:   ${tx.transactionId}`,
+      `${t('Payment Date')}:     ${formatDate(tx.paymentDate)}`,
+      `${t('Student')}:          ${student.fullName} (${student.admissionNumber})`,
+      `${t('Class')} & ${t('Section')}: ${student.className} - ${student.section}`,
+      `${t('Fee Category')}:     ${tx.feeType}`,
+      `${t('Amount Paid')}:      ${formatCurrencyINR(tx.amount, cur)}`,
+      `${t('Method')}:           ${tx.method}`,
       `Verified By:      ${tx.verifiedBy}`,
       '======================================',
+      schoolContext?.branding?.platformAttribution || 'Powered by XyraTech School ERP',
     ].join('\n');
 
-    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const blob = new Blob([`\uFEFF${text}`], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -86,7 +99,7 @@ export const PaymentHistoryPage: React.FC = () => {
   const columns: TableColumn<FeePaymentRecord>[] = [
     {
       id: 'transactionId',
-      label: 'Transaction ID',
+      label: t('Transaction ID'),
       sortValue: (p) => p.transactionId,
       render: (p) => (
         <Typography variant="caption" sx={{ fontFamily: 'monospace', fontWeight: 600 }}>
@@ -94,23 +107,23 @@ export const PaymentHistoryPage: React.FC = () => {
         </Typography>
       ),
     },
-    { id: 'paymentDate', label: 'Date', sortValue: (p) => p.paymentDate, render: (p) => formatShortDate(p.paymentDate) },
-    { id: 'feeType', label: 'Fee Type', render: (p) => <strong>{p.feeType}</strong> },
-    { id: 'amount', label: 'Amount', align: 'right', sortValue: (p) => p.amount, render: (p) => <strong>{formatCurrencyINR(p.amount, cur)}</strong> },
-    { id: 'method', label: 'Method', render: (p) => p.method },
+    { id: 'paymentDate', label: t('Date'), sortValue: (p) => p.paymentDate, render: (p) => formatShortDate(p.paymentDate) },
+    { id: 'feeType', label: t('Fee Type'), render: (p) => <strong>{p.feeType}</strong> },
+    { id: 'amount', label: t('Amount'), align: 'right', sortValue: (p) => p.amount, render: (p) => <strong>{formatCurrencyINR(p.amount, cur)}</strong> },
+    { id: 'method', label: t('Method'), render: (p) => p.method },
     {
       id: 'receiptNumber',
-      label: 'Receipt No.',
+      label: t('Receipt No.'),
       render: (p) => (
         <Typography variant="caption" sx={{ fontFamily: 'monospace', fontWeight: 600 }}>
           {p.receiptNumber}
         </Typography>
       ),
     },
-    { id: 'status', label: 'Status', render: (p) => <StatusBadge status={p.status} /> },
+    { id: 'status', label: t('Status'), render: (p) => <StatusBadge status={p.status} /> },
     {
       id: 'actions',
-      label: 'Receipt',
+      label: t('Receipt'),
       align: 'right',
       render: (p) => (
         <Box sx={{ display: 'inline-flex', gap: 0.75 }}>
@@ -122,7 +135,7 @@ export const PaymentHistoryPage: React.FC = () => {
               setSelectedReceipt(p);
             }}
           >
-            View
+            {t('View')}
           </Button>
           <Button
             size="small"
@@ -132,7 +145,7 @@ export const PaymentHistoryPage: React.FC = () => {
               handleDownloadReceipt(p);
             }}
           >
-            Download
+            {t('Download')}
           </Button>
         </Box>
       ),
@@ -142,7 +155,7 @@ export const PaymentHistoryPage: React.FC = () => {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
       <Box>
-        <Typography variant="h5">Payment History — {student.fullName}</Typography>
+        <Typography variant="h5">{t('Payment History')} — {student.fullName}</Typography>
         <Typography variant="body2" color="text.secondary">
           Complete fee payment transactions and downloadable official receipts
         </Typography>
@@ -166,13 +179,15 @@ export const PaymentHistoryPage: React.FC = () => {
         maxWidth="sm"
         fullWidth
       >
-        <DialogTitle fontWeight={700}>Receipt — {selectedReceipt?.receiptNumber}</DialogTitle>
+        <DialogTitle fontWeight={700}>
+          {schoolName} — {t('Receipt')} {selectedReceipt?.receiptNumber}
+        </DialogTitle>
         <DialogContent dividers>
           {selectedReceipt && (
             <Grid container spacing={1.5}>
               <Grid item xs={6}>
                 <Typography variant="caption" color="text.secondary" display="block">
-                  Student
+                  {t('Students')}
                 </Typography>
                 <Typography variant="body2" fontWeight={700}>
                   {student.fullName} ({student.admissionNumber})
@@ -180,13 +195,13 @@ export const PaymentHistoryPage: React.FC = () => {
               </Grid>
               <Grid item xs={6}>
                 <Typography variant="caption" color="text.secondary" display="block">
-                  Status
+                  {t('Status')}
                 </Typography>
                 <StatusBadge status={selectedReceipt.status} />
               </Grid>
               <Grid item xs={6}>
                 <Typography variant="caption" color="text.secondary" display="block">
-                  Transaction ID
+                  {t('Transaction ID')}
                 </Typography>
                 <Typography variant="body2" fontWeight={600}>
                   {selectedReceipt.transactionId}
@@ -194,7 +209,7 @@ export const PaymentHistoryPage: React.FC = () => {
               </Grid>
               <Grid item xs={6}>
                 <Typography variant="caption" color="text.secondary" display="block">
-                  Payment Date
+                  {t('Payment Date')}
                 </Typography>
                 <Typography variant="body2" fontWeight={600}>
                   {formatShortDate(selectedReceipt.paymentDate)}
@@ -203,7 +218,7 @@ export const PaymentHistoryPage: React.FC = () => {
               <Grid item xs={12}>
                 <Divider sx={{ my: 0.75 }} />
                 <Typography variant="caption" color="text.secondary" display="block">
-                  Fee Category
+                  {t('Fee Category')}
                 </Typography>
                 <Typography variant="body2" fontWeight={600}>
                   {selectedReceipt.feeType} ({selectedReceipt.method})
@@ -222,7 +237,7 @@ export const PaymentHistoryPage: React.FC = () => {
                   }}
                 >
                   <Typography variant="subtitle2" fontWeight={700}>
-                    Amount Paid
+                    {t('Amount Paid')}
                   </Typography>
                   <Typography variant="h6" fontWeight={700} color="#065f46">
                     {formatCurrencyINR(selectedReceipt.amount, cur)}
@@ -234,19 +249,19 @@ export const PaymentHistoryPage: React.FC = () => {
         </DialogContent>
         <DialogActions sx={{ px: 2.5, py: 1.5 }}>
           <Button onClick={() => setSelectedReceipt(null)} color="inherit">
-            Close
+            {t('Close')}
           </Button>
           <Button startIcon={<PrintIcon />} onClick={() => window.print()}>
-            Print
+            {t('Print')}
           </Button>
           {selectedReceipt && (
             <Button
               variant="contained"
               startIcon={<DownloadIcon />}
               onClick={() => handleDownloadReceipt(selectedReceipt)}
-              sx={{ bgcolor: '#0284c7' }}
+              sx={{ bgcolor: schoolContext?.branding?.primaryColor || '#0284c7' }}
             >
-              Download Receipt
+              {t('Download Receipt')}
             </Button>
           )}
         </DialogActions>

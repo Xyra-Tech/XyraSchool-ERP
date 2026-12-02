@@ -15,6 +15,7 @@ import {
 import EmailRoundedIcon from '@mui/icons-material/EmailRounded';
 import LockRoundedIcon from '@mui/icons-material/LockRounded';
 import VerifiedUserRoundedIcon from '@mui/icons-material/VerifiedUserRounded';
+import { LanguageSwitcher, useLanguage } from '@xyratech/shared-ui';
 import { Brand } from '../components/Brand';
 import { useAuth } from '../auth/AuthProvider';
 import { ApiError } from '../api';
@@ -22,6 +23,7 @@ import { NAVY } from '../theme';
 
 export function LoginPage() {
   const { admin, login } = useAuth();
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -34,7 +36,7 @@ export function LoginPage() {
     event.preventDefault();
     setError(null);
     if (!email.trim() || !password) {
-      setError('Enter your platform email and password.');
+      setError(t('Enter your platform email and password.'));
       return;
     }
     setBusy(true);
@@ -42,7 +44,7 @@ export function LoginPage() {
       await login(email.trim(), password);
       navigate('/', { replace: true });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Sign in failed. Please retry.');
+      setError(err instanceof ApiError ? err.message : t('Sign in failed. Please retry.'));
     } finally {
       setBusy(false);
     }
@@ -65,8 +67,8 @@ export function LoginPage() {
         <Brand light />
 
         <Box sx={{ maxWidth: 460 }}>
-          <Typography variant="h3" sx={{ fontSize: 42, lineHeight: 1.12, mb: 2 }}>
-            Run every school from one control plane.
+          <Typography variant="h3" sx={{ fontSize: 42, lineHeight: 1.18, mb: 2 }}>
+            {t('Run every school from one control plane.')}
           </Typography>
           <Typography sx={{ color: 'rgba(255,255,255,0.66)', fontSize: 16, lineHeight: 1.7 }}>
             Register client schools, provision their first administrator, govern subscriptions and keep a
@@ -88,19 +90,22 @@ export function LoginPage() {
         </Box>
 
         <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.38)' }}>
-          XyraTech School ERP · Platform Control · Authorized personnel only
+          XyraTech School ERP · {t('Platform Control')} · Authorized personnel only
         </Typography>
       </Box>
 
       <Box sx={{ display: 'grid', placeItems: 'center', p: { xs: 2.5, sm: 5 } }}>
         <Card sx={{ width: '100%', maxWidth: 430, p: { xs: 3, sm: 4.5 }, boxShadow: '0 20px 60px rgba(15,23,42,0.08)' }}>
-          <Box sx={{ display: { xs: 'block', md: 'none' }, mb: 3 }}>
-            <Brand />
-          </Box>
+          <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
+            <Box sx={{ display: { xs: 'block', md: 'none' } }}>
+              <Brand />
+            </Box>
+            <LanguageSwitcher sx={{ ml: 'auto' }} />
+          </Stack>
 
-          <Typography variant="h5">Super Admin sign in</Typography>
+          <Typography variant="h5">{t('Super Admin sign in')}</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.7, mb: 3 }}>
-            Platform accounts are created through trusted provisioning only.
+            {t('Platform accounts are created through trusted provisioning only.')}
           </Typography>
 
           {error && (
@@ -112,7 +117,7 @@ export function LoginPage() {
           <form onSubmit={submit} noValidate>
             <Stack spacing={2.2}>
               <TextField
-                label="Platform email"
+                label={t('Platform email')}
                 type="email"
                 autoComplete="username"
                 value={email}
@@ -127,7 +132,7 @@ export function LoginPage() {
                 }}
               />
               <TextField
-                label="Password"
+                label={t('Password')}
                 type="password"
                 autoComplete="current-password"
                 value={password}
@@ -142,44 +147,46 @@ export function LoginPage() {
                 }}
               />
               <Button type="submit" variant="contained" size="large" disabled={busy} sx={{ py: 1.35 }}>
-                {busy ? <CircularProgress size={22} color="inherit" /> : 'Sign in to Platform Control'}
+                {busy ? <CircularProgress size={22} color="inherit" /> : t('Sign in to Platform Control')}
               </Button>
             </Stack>
           </form>
 
-          <Box sx={{ mt: 3, p: 1.8, borderRadius: 2, bgcolor: '#f8fafc', border: '1px dashed #dbe3ee' }}>
-            <Typography variant="caption" sx={{ fontWeight: 700, color: '#475569' }}>
-              Quick Login / Local Credentials (Click to fill)
-            </Typography>
-            <Stack direction="row" spacing={1} sx={{ mt: 1, flexWrap: 'wrap', gap: 1 }}>
-              <Chip
-                label="info.xyratech@gmail.com"
-                size="small"
-                color="primary"
-                variant="outlined"
-                clickable
-                onClick={() => {
-                  setEmail('info.xyratech@gmail.com');
-                  setPassword('SuperAdmin@2026');
-                  setError(null);
-                }}
-              />
-              <Chip
-                label="superadmin@xyratech.com"
-                size="small"
-                variant="outlined"
-                clickable
-                onClick={() => {
-                  setEmail('superadmin@xyratech.com');
-                  setPassword('SuperAdmin@2026');
-                  setError(null);
-                }}
-              />
-            </Stack>
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
-              Password for both: <strong>SuperAdmin@2026</strong>
-            </Typography>
-          </Box>
+          {import.meta.env.DEV && (
+            <Box sx={{ mt: 3, p: 1.8, borderRadius: 2, bgcolor: '#f8fafc', border: '1px dashed #dbe3ee' }}>
+              <Typography variant="caption" sx={{ fontWeight: 700, color: '#475569' }}>
+                Quick Login / Local Credentials (Click to fill)
+              </Typography>
+              <Stack direction="row" spacing={1} sx={{ mt: 1, flexWrap: 'wrap', gap: 1 }}>
+                <Chip
+                  label="info.xyratech@gmail.com"
+                  size="small"
+                  color="primary"
+                  variant="outlined"
+                  clickable
+                  onClick={() => {
+                    setEmail('info.xyratech@gmail.com');
+                    setPassword('SuperAdmin@2026');
+                    setError(null);
+                  }}
+                />
+                <Chip
+                  label="superadmin@xyratech.com"
+                  size="small"
+                  variant="outlined"
+                  clickable
+                  onClick={() => {
+                    setEmail('superadmin@xyratech.com');
+                    setPassword('SuperAdmin@2026');
+                    setError(null);
+                  }}
+                />
+              </Stack>
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+                Password for both: <strong>SuperAdmin@2026</strong>
+              </Typography>
+            </Box>
+          )}
         </Card>
       </Box>
     </Box>

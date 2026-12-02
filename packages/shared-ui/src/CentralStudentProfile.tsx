@@ -33,27 +33,31 @@ import {
   formatDisplayDate,
   formatShortDate,
 } from '@xyratech/shared-utils/portalDataset';
-import { ReportCardDialog, StatusBadge } from './PortalPrimitives';
+import { ReportCardDialog, SchoolPrintBranding, StatusBadge } from './PortalPrimitives';
+import { useLanguage } from './i18n';
 
-const RowItem: React.FC<{ label: string; value?: React.ReactNode }> = ({ label, value }) => (
-  <Box
-    sx={{
-      display: 'flex',
-      justifyContent: 'space-between',
-      gap: 2,
-      py: 0.75,
-      borderBottom: '1px solid #f1f5f9',
-      '&:last-of-type': { borderBottom: 'none' },
-    }}
-  >
-    <Typography variant="caption" color="#64748b">
-      {label}
-    </Typography>
-    <Typography variant="body2" fontWeight={600} sx={{ textAlign: 'right' }}>
-      {value || '—'}
-    </Typography>
-  </Box>
-);
+const RowItem: React.FC<{ label: string; value?: React.ReactNode }> = ({ label, value }) => {
+  const { t } = useLanguage();
+  return (
+    <Box
+      sx={{
+        display: 'flex',
+        justifyContent: 'space-between',
+        gap: 2,
+        py: 0.75,
+        borderBottom: '1px solid #f1f5f9',
+        '&:last-of-type': { borderBottom: 'none' },
+      }}
+    >
+      <Typography variant="caption" color="#64748b">
+        {t(label)}
+      </Typography>
+      <Typography variant="body2" fontWeight={600} sx={{ textAlign: 'right' }}>
+        {value || '—'}
+      </Typography>
+    </Box>
+  );
+};
 
 export interface CentralStudentProfileProps {
   viewerRole: 'PARENT' | 'STUDENT' | 'TEACHER';
@@ -73,6 +77,7 @@ export interface CentralStudentProfileProps {
   title?: string;
   subtitle?: string;
   privacyNotice?: string;
+  branding?: SchoolPrintBranding | null;
   headerActions?: React.ReactNode;
   onViewFullExams?: () => void;
   onManageFees?: () => void;
@@ -92,12 +97,14 @@ export const CentralStudentProfile: React.FC<CentralStudentProfileProps> = ({
   title,
   subtitle,
   privacyNotice,
+  branding,
   headerActions,
   onViewFullExams,
   onManageFees,
   onViewTransport,
   onDownloadedReportCard,
 }) => {
+  const { t } = useLanguage();
   const [reportExam, setReportExam] = useState<ExamResultRecord | null>(null);
   const isParent = viewerRole === 'PARENT';
   const isTeacher = viewerRole === 'TEACHER';
@@ -497,6 +504,7 @@ export const CentralStudentProfile: React.FC<CentralStudentProfileProps> = ({
         open={Boolean(reportExam)}
         exam={reportExam}
         student={student as PermittedStudentProfile}
+        branding={branding}
         onClose={() => setReportExam(null)}
         onDownloaded={onDownloadedReportCard}
       />

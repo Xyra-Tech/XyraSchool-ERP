@@ -75,10 +75,13 @@ export const StaffLoginPage: React.FC = () => {
   const [rememberMe, setRememberMe] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [schoolBranding, setSchoolBranding] = useState<{
+    code?: string;
     displayName: string;
     logoUrl: string | null;
     primaryColor: string;
     tagline: string | null;
+    email?: string | null;
+    phone?: string | null;
   } | null>(null);
 
   useEffect(() => {
@@ -86,8 +89,9 @@ export const StaffLoginPage: React.FC = () => {
     if (!schoolCode) return;
     fetch(`/api/v1/public/school-branding/${encodeURIComponent(schoolCode)}`)
       .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data?.branding) setSchoolBranding(data.branding);
+      .then((payload) => {
+        const b = payload?.data || payload?.branding;
+        if (b) setSchoolBranding(b);
       })
       .catch(() => {
         // Fallback silently to default branding
@@ -501,42 +505,46 @@ export const StaffLoginPage: React.FC = () => {
             </Button>
           </Box>
 
-          <Divider sx={{ my: 2.5 }}>
-            <Typography variant="caption" color="text.secondary">
-              {t('Illustrative Demo Staff Accounts')}
-            </Typography>
-          </Divider>
+          {import.meta.env.DEV && (
+            <>
+              <Divider sx={{ my: 2.5 }}>
+                <Typography variant="caption" color="text.secondary">
+                  {t('Illustrative Demo Staff Accounts')}
+                </Typography>
+              </Divider>
 
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mb: 2 }}>
-            {[
-              { label: 'Principal', id: 'principal@xyraschool.edu', pw: 'Principal@2026', role: 'PRINCIPAL' },
-              { label: 'Head of Department (HOD)', id: 'vikram.joshi@xyraschool.edu', pw: 'Teacher@2026', role: 'HOD' },
-              { label: 'Teacher', id: 'priya.sharma@xyraschool.edu', pw: 'Teacher@2026', role: 'TEACHER' },
-              { label: 'Administrative Staff', id: 'admin.office@xyraschool.edu', pw: 'Staff@2026', role: 'ADMINISTRATIVE_STAFF' },
-              { label: 'HR & Payroll Admin', id: 'payroll@xyraschool.edu', pw: 'Staff@2026', role: 'ADMINISTRATIVE_STAFF' },
-              { label: 'Finance (Disbursement)', id: 'accountant@xyraschool.edu', pw: 'Staff@2026', role: 'ADMINISTRATIVE_STAFF' },
-              { label: 'Other Staff: Librarian', id: 'library.staff@xyraschool.edu', pw: 'Staff@2026', role: 'OTHER_STAFF' },
-              { label: 'Other Staff: Driver', id: 'driver@xyraschool.edu', pw: 'Staff@2026', role: 'OTHER_STAFF' },
-              { label: 'Other Staff: School Nurse', id: 'nurse@xyraschool.edu', pw: 'Staff@2026', role: 'OTHER_STAFF' },
-              { label: 'Other Staff: Security', id: 'security@xyraschool.edu', pw: 'Staff@2026', role: 'OTHER_STAFF' },
-              { label: 'Management / Correspondent', id: 'management@xyraschool.edu', pw: 'Management@2026', role: 'MANAGEMENT' as StaffTopRole },
-            ].map((demo) => (
-              <Chip
-                key={demo.label}
-                size="small"
-                clickable
-                variant="outlined"
-                label={t(demo.label)}
-                onClick={() => {
-                  setIdentifier(demo.id);
-                  setPassword(demo.pw);
-                  setSelectedRole(demo.role);
-                  setError(null);
-                }}
-                sx={{ fontWeight: 600 }}
-              />
-            ))}
-          </Box>
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mb: 2 }}>
+                {[
+                  { label: 'Principal', id: 'principal@xyraschool.edu', pw: 'Principal@2026', role: 'PRINCIPAL' },
+                  { label: 'Head of Department (HOD)', id: 'vikram.joshi@xyraschool.edu', pw: 'Teacher@2026', role: 'HOD' },
+                  { label: 'Teacher', id: 'priya.sharma@xyraschool.edu', pw: 'Teacher@2026', role: 'TEACHER' },
+                  { label: 'Administrative Staff', id: 'admin.office@xyraschool.edu', pw: 'Staff@2026', role: 'ADMINISTRATIVE_STAFF' },
+                  { label: 'HR & Payroll Admin', id: 'payroll@xyraschool.edu', pw: 'Staff@2026', role: 'ADMINISTRATIVE_STAFF' },
+                  { label: 'Finance (Disbursement)', id: 'accountant@xyraschool.edu', pw: 'Staff@2026', role: 'ADMINISTRATIVE_STAFF' },
+                  { label: 'Other Staff: Librarian', id: 'library.staff@xyraschool.edu', pw: 'Staff@2026', role: 'OTHER_STAFF' },
+                  { label: 'Other Staff: Driver', id: 'driver@xyraschool.edu', pw: 'Staff@2026', role: 'OTHER_STAFF' },
+                  { label: 'Other Staff: School Nurse', id: 'nurse@xyraschool.edu', pw: 'Staff@2026', role: 'OTHER_STAFF' },
+                  { label: 'Other Staff: Security', id: 'security@xyraschool.edu', pw: 'Staff@2026', role: 'OTHER_STAFF' },
+                  { label: 'Management / Correspondent', id: 'management@xyraschool.edu', pw: 'Management@2026', role: 'MANAGEMENT' as StaffTopRole },
+                ].map((demo) => (
+                  <Chip
+                    key={demo.label}
+                    size="small"
+                    clickable
+                    variant="outlined"
+                    label={t(demo.label)}
+                    onClick={() => {
+                      setIdentifier(demo.id);
+                      setPassword(demo.pw);
+                      setSelectedRole(demo.role);
+                      setError(null);
+                    }}
+                    sx={{ fontWeight: 600 }}
+                  />
+                ))}
+              </Box>
+            </>
+          )}
 
           <Box
             sx={{
@@ -547,19 +555,24 @@ export const StaffLoginPage: React.FC = () => {
               display: 'flex',
               alignItems: 'flex-start',
               gap: 1.25,
+              mt: import.meta.env.DEV ? 0 : 2.5,
             }}
           >
-            <SupportIcon sx={{ color: '#0284c7', fontSize: 20, mt: 0.25 }} />
+            <SupportIcon sx={{ color: schoolBranding?.primaryColor || '#0284c7', fontSize: 20, mt: 0.25 }} />
             <Box>
               <Typography variant="caption" fontWeight={700} display="block">
                 {t('IT & Administration Support')}
               </Typography>
               <Typography variant="caption" color="text.secondary" display="block">
-                helpdesk@xyraschool.edu • Ext. 402 (Mon–Sat, 07:30 AM – 04:30 PM)
+                {schoolBranding?.email || 'school-helpdesk@xyraschool.edu'}
+                {schoolBranding?.phone ? ` • ${schoolBranding.phone}` : ''}
               </Typography>
               <Typography variant="caption" color="text.secondary">
                 {t('Parent or Student?')}{' '}
-                <Link href="http://localhost:3002/portal/login" fontWeight={600}>
+                <Link
+                  href={import.meta.env.VITE_PORTAL_URL || (import.meta.env.DEV ? 'http://localhost:3002/portal/login' : '/portal/login')}
+                  fontWeight={600}
+                >
                   {t('Open Parent & Student Portal')}
                 </Link>
               </Typography>
@@ -596,7 +609,7 @@ export const StaffLoginPage: React.FC = () => {
           {resetStep === 1 && (
             <Box component="form" id="staff-otp-verify" onSubmit={handleVerifyOtp}>
               <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-                Code sent to <strong>{maskedContact}</strong>.{' '}
+                {t('Code sent to')} <strong>{maskedContact}</strong>.{' '}
                 {devOtpHint && (
                   <span>
                     (Dev hint: <strong>{devOtpHint}</strong>)

@@ -15,6 +15,7 @@ import {
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
+import { useLanguage } from '@xyratech/shared-ui';
 import { api, ApiError } from '../api';
 import type { Invitation, Plan, School } from '../types';
 import { PageHeader, formatDateTime } from '../components/shared';
@@ -62,6 +63,7 @@ function Section({ title, description, children }: { title: string; description:
 
 export function NewSchoolPage() {
   const navigate = useNavigate();
+  const { t } = useLanguage();
   const [form, setForm] = useState<FormState>(initialForm);
   const [plans, setPlans] = useState<Plan[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -108,7 +110,7 @@ export function NewSchoolPage() {
     return (
       <>
         <PageHeader
-          title="School provisioned"
+          title={t('School provisioned')}
           subtitle="The tenant environment, default configuration and subscription are ready."
         />
         <Card sx={{ p: { xs: 2.6, sm: 4 }, maxWidth: 820 }}>
@@ -144,10 +146,10 @@ export function NewSchoolPage() {
 
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mt: 2.5 }}>
             <Button variant="contained" startIcon={<ContentCopyRoundedIcon />} onClick={copyLink}>
-              {copied ? 'Link copied' : 'Copy invitation link'}
+              {copied ? t('Link copied') : t('Copy invitation link')}
             </Button>
             <Button variant="outlined" onClick={() => navigate(`/schools/${created.school.id}`)}>
-              Open school profile
+              {t('Open school profile')}
             </Button>
             <Button
               onClick={() => {
@@ -155,7 +157,7 @@ export function NewSchoolPage() {
                 setForm(initialForm);
               }}
             >
-              Register another school
+              {t('Register another school')}
             </Button>
           </Stack>
 
@@ -180,11 +182,11 @@ export function NewSchoolPage() {
   return (
     <>
       <PageHeader
-        title="Register a client school"
+        title={t('Register a client school')}
         subtitle="Provisioning creates the tenant, default configuration, trial subscription and the first administrator invitation atomically."
         action={
           <Button startIcon={<ArrowBackRoundedIcon />} onClick={() => navigate('/schools')}>
-            Back to schools
+            {t('Back to schools')}
           </Button>
         }
       />
@@ -197,7 +199,7 @@ export function NewSchoolPage() {
 
       <Box component="form" onSubmit={submit} noValidate>
         <Stack spacing={2.2}>
-          <Section title="School identity" description="Legal and academic identity of the tenant.">
+          <Section title={t('School identity')} description="Legal and academic identity of the tenant.">
             <TextField required label="School name" value={form.name} onChange={update('name')} />
             <TextField
               required
@@ -230,7 +232,7 @@ export function NewSchoolPage() {
             />
           </Section>
 
-          <Section title="Contact & location" description="Primary school contact used for platform communications.">
+          <Section title={t('Contact & location')} description="Primary school contact used for platform communications.">
             <TextField required label="School email" type="email" value={form.email} onChange={update('email')} />
             <TextField required label="Phone number" value={form.phone} onChange={update('phone')} />
             <TextField
@@ -258,14 +260,14 @@ export function NewSchoolPage() {
             <TextField label="Principal phone" value={form.principalPhone} onChange={update('principalPhone')} />
           </Section>
 
-          <Section title="Primary contact person" description="Operational contact for provisioning and support.">
+          <Section title={t('Primary contact person')} description="Operational contact for provisioning and support.">
             <TextField required label="Contact name" value={form.contactPersonName} onChange={update('contactPersonName')} />
             <TextField required label="Contact email" type="email" value={form.contactPersonEmail} onChange={update('contactPersonEmail')} />
             <TextField label="Contact phone" value={form.contactPersonPhone} onChange={update('contactPersonPhone')} />
           </Section>
 
           <Card sx={{ p: { xs: 2.4, sm: 3 } }}>
-            <Typography variant="h6">Subscription plan</Typography>
+            <Typography variant="h6">{t('Subscription plan')}</Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.4, mb: 2.2 }}>
               Schools start on a 14-day trial of the selected plan. No payment is collected here.
             </Typography>
@@ -318,7 +320,7 @@ export function NewSchoolPage() {
           </Card>
 
           <Card sx={{ p: { xs: 2.4, sm: 3 }, borderColor: '#bfdbfe', bgcolor: '#f8fbff' }}>
-            <Typography variant="h6">Initial School Administrator</Typography>
+            <Typography variant="h6">{t('Initial School Administrator')}</Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.4, mb: 2.2 }}>
               Exactly one administrator account is provisioned per school. They create the principal, teachers,
               students and parents inside their own workspace.
@@ -331,10 +333,10 @@ export function NewSchoolPage() {
 
           <Stack direction="row" justifyContent="flex-end" spacing={1.5}>
             <Button onClick={() => navigate('/schools')} disabled={busy}>
-              Cancel
+              {t('Cancel')}
             </Button>
             <Button type="submit" variant="contained" size="large" disabled={busy} sx={{ minWidth: 220 }}>
-              {busy ? <CircularProgress size={22} color="inherit" /> : 'Provision school'}
+              {busy ? <CircularProgress size={22} color="inherit" /> : t('Provision school')}
             </Button>
           </Stack>
         </Stack>

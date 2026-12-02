@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { Express, NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
 import { withSchoolDb } from '../../services/erpDb';
-import { requireFeatureEntitlement } from '../../services/entitlementService';
+import { requireFeatureEntitlement, resolveSchoolEntitlements } from '../../services/entitlementService';
 import { recordDbAudit, submitWorkflowInstance } from '../workflow/workflowService';
 
 const FeeStructureSchema = z.object({
@@ -68,7 +68,7 @@ export function registerFinanceAndCurriculumRoutes(
   };
 
   // Finance overview, daily cashbook & reconciliation
-  app.get('/api/v1/staff/finance/overview', requireStaffAuth, requireFeatureEntitlement('finance.fees'), requireFinanceAccess, async (req, res) => {
+  app.get('/api/v1/staff/finance/overview', requireStaffAuth, requireFeatureEntitlement('finance.fees', { allowReadInOverdue: true }), requireFinanceAccess, async (req, res) => {
     const actor = req.staffUser!;
     try {
       const data = await withSchoolDb(actor.schoolId, async (client) => {
@@ -100,12 +100,13 @@ export function registerFinanceAndCurriculumRoutes(
         };
       });
       res.json({ success: true, data });
-    } catch (err: any) {
-      res.status(500).json({ success: false, message: err?.message || 'Failed to load finance overview' });
+    } catch (err) {
+      console.error('[finance] overview error:', err instanceof Error ? err.message : 'DB error');
+      res.status(500).json({ success: false, message: 'Failed to load finance overview' });
     }
   });
 
-  app.post('/api/v1/staff/finance/structures', requireStaffAuth, requireFinanceAccess, async (req, res) => {
+  app.post('/api/v1/staff/finance/structures', requireStaffAuth, requireFeatureEntitlement('finance.fees', { mutating: true }), requireFinanceAccess, async (req, res) => {
     const actor = req.staffUser!;
     const parsed = FeeStructureSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -130,13 +131,14 @@ export function registerFinanceAndCurriculumRoutes(
         return ins.rows[0];
       });
       res.status(201).json({ success: true, data: row });
-    } catch (err: any) {
-      res.status(500).json({ success: false, message: err?.message || 'Failed to create fee structure' });
+    } catch (err) {
+      console.error('[finance] structure error:', err instanceof Error ? err.message : 'DB error');
+      res.status(500).json({ success: false, message: 'Failed to create fee structure' });
     }
   });
 
   // Record offline/cashier payment (idempotent)
-  app.post('/api/v1/staff/finance/payments/record', requireStaffAuth, requireFinanceAccess, async (req, res) => {
+  app.post('/api/v1/staff/finance/payments/record', requireStaffAuth, requireFeatureEntitlement('finance.fees', { mutating: true }), requireFinanceAccess, async (req, res) => {
     const actor = req.staffUser!;
     const parsed = PaymentRecordSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -169,13 +171,14 @@ export function registerFinanceAndCurriculumRoutes(
         return { payment: ins.rows[0], duplicate: false };
       });
       res.status(result.duplicate ? 200 : 201).json({ success: true, data: result.payment, duplicate: result.duplicate });
-    } catch (err: any) {
-      res.status(500).json({ success: false, message: err?.message || 'Failed to record payment' });
+    } catch (err) {
+      console.error('[finance] record payment error:', err instanceof Error ? err.message : 'DB error');
+      res.status(500).json({ success: false, message: 'Failed to record payment' });
     }
   });
 
   // Request fee refund -> routed through Central Workflow Engine
-  app.post('/api/v1/staff/finance/refunds', requireStaffAuth, requireFinanceAccess, async (req, res) => {
+  app.post('/api/v1/staff/finance/refunds', requireStaffAuth, requireFeatureEntitlement('finance.fees', { mutating: true }), requireFinanceAccess, async (req, res) => {
     const actor = req.staffUser!;
     const parsed = RefundRequestSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -202,15 +205,25 @@ export function registerFinanceAndCurriculumRoutes(
         return ins.rows[0];
       });
       res.status(201).json({ success: true, data: { refund, workflow: wf } });
-    } catch (err: any) {
-      res.status(500).json({ success: false, message: err?.message || 'Failed to submit refund request' });
+    } catch (err) {
+      console.error('[finance] refund error:', err instanceof Error ? err.message : 'DB error');
+      res.status(500).json({ success: false, message: 'Failed to submit refund request' });
     }
   });
 
   // Verified, Idempotent Payment Gateway Webhook (#6 in Section 11)
   app.post('/api/v1/payments/webhook/:provider', async (req, res) => {
     const provider = String(req.params.provider || 'sandbox').toLowerCase();
-    const secret = process.env.PAYMENT_WEBHOOK_SECRET || 'xyratech-sandbox-webhook-secret';
+    const configuredSecret = process.env.PAYMENT_WEBHOOK_SECRET;
+    if (process.env.NODE_ENV === 'production' && !configuredSecret) {
+      res.status(503).json({
+        success: false,
+        code: 'WEBHOOK_SECRET_NOT_CONFIGURED',
+        message: 'Payment gateway webhook secret is not configured for production.',
+      });
+      return;
+    }
+    const secret = configuredSecret || 'xyratech-sandbox-webhook-secret';
     const sig = String(req.headers['x-webhook-signature'] || '');
     const expectedSig = crypto.createHmac('sha256', secret).update(JSON.stringify(req.body || {})).digest('hex');
 
@@ -225,6 +238,25 @@ export function registerFinanceAndCurriculumRoutes(
       return;
     }
     const d = parsed.data;
+
+    // Verify target school exists and finance module is enabled before accepting payment webhook
+    const ent = await resolveSchoolEntitlements(d.schoolId);
+    if (!ent.ok) {
+      res.status(ent.code === 'DB_UNAVAILABLE' ? 503 : 404).json({
+        success: false,
+        code: ent.code,
+        message: 'Target school could not be verified for webhook payment.',
+      });
+      return;
+    }
+    if (!ent.bundle.schoolFeatureMap['finance.fees']) {
+      res.status(403).json({
+        success: false,
+        code: 'FEATURE_DISABLED',
+        message: 'Finance module is disabled for this school.',
+      });
+      return;
+    }
 
     try {
       const outcome = await withSchoolDb(d.schoolId, async (client) => {
@@ -249,13 +281,14 @@ export function registerFinanceAndCurriculumRoutes(
         return { duplicate: false, payment: payIns.rows[0] };
       });
       res.status(200).json({ success: true, ...outcome });
-    } catch (err: any) {
-      res.status(500).json({ success: false, message: err?.message || 'Webhook processing error' });
+    } catch (err) {
+      console.error('[finance] webhook processing error:', err instanceof Error ? err.message : 'DB error');
+      res.status(500).json({ success: false, message: 'Webhook processing error' });
     }
   });
 
   // Academics: Curriculum, Syllabus & Learning Outcomes
-  app.get('/api/v1/staff/academics/curriculum', requireStaffAuth, async (req, res) => {
+  app.get('/api/v1/staff/academics/curriculum', requireStaffAuth, requireFeatureEntitlement('academics.manage', { allowReadInOverdue: true }), async (req, res) => {
     const actor = req.staffUser!;
     try {
       const rows = await withSchoolDb(actor.schoolId, async (client) => {
@@ -266,12 +299,13 @@ export function registerFinanceAndCurriculumRoutes(
         return r.rows;
       });
       res.json({ success: true, data: rows });
-    } catch (err: any) {
-      res.status(500).json({ success: false, message: err?.message || 'Failed to load curriculum' });
+    } catch (err) {
+      console.error('[finance] curriculum load error:', err instanceof Error ? err.message : 'DB error');
+      res.status(500).json({ success: false, message: 'Failed to load curriculum' });
     }
   });
 
-  app.post('/api/v1/staff/academics/curriculum', requireStaffAuth, async (req, res) => {
+  app.post('/api/v1/staff/academics/curriculum', requireStaffAuth, requireFeatureEntitlement('academics.manage', { mutating: true }), async (req, res) => {
     const actor = req.staffUser!;
     const parsed = CurriculumSchema.safeParse(req.body);
     if (!parsed.success) {
