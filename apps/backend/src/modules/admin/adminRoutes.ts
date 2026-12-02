@@ -703,43 +703,50 @@ export function registerAdminAndPrincipalOpsRoutes(
     '/api/v1/staff/admin/accounts/:accountId/reset-password',
     requireStaffAuth,
     requireAdminOrPrincipal('canResetPasswords', true),
-    (req, res) => {
+    async (req, res) => {
       const actor = req.staffUser!;
-      const newPassword = String(req.body?.newPassword || 'XyraReset@2026');
-      if (newPassword.length < 8) {
-        res.status(422).json({ success: false, message: 'New password must be at least 8 characters' });
+      const newPassword = String(req.body?.newPassword || '');
+      if (newPassword.length < 12) {
+        res.status(422).json({ success: false, message: 'New password must be at least 12 characters.' });
         return;
       }
-
-      const staffAcc = store.staffAccounts.find(
-        (a) => a.user.id === req.params.accountId && a.user.schoolId === actor.schoolId
-      );
-      if (staffAcc) {
-        staffAcc.password = newPassword;
-        recordAudit(store, actor, {
-          category: 'Authentication',
-          action: 'ADMIN_RESET_PASSWORD',
-          targetType: 'StaffAccount',
-          targetId: staffAcc.user.id,
+      if (String(req.params.accountId) === actor.id) {
+        res.status(400).json({ success: false, message: 'Use the secure self-service password change flow for your own account.' });
+        return;
+      }
+      try {
+        const updated = await withSchoolDb(actor.schoolId, async (client) => {
+          const result = await client.query(
+            `update school_users set password_hash = $3, updated_at = now()
+             where id::text = $1 and school_id::text = $2
+             returning id::text, full_name`,
+            [String(req.params.accountId), actor.schoolId, hashPassword(newPassword)]
+          );
+          return result.rows[0];
         });
-        res.json({ success: true, message: `Password reset for ${staffAcc.user.fullName}` });
-        return;
-      }
-
-      const portalAcc = store.accounts.find((a) => a.user.id === req.params.accountId);
-      if (portalAcc) {
-        portalAcc.password = newPassword;
-        recordAudit(store, actor, {
-          category: 'Authentication',
-          action: 'ADMIN_RESET_PASSWORD',
-          targetType: 'PortalAccount',
-          targetId: portalAcc.user.id,
+        if (!updated) {
+          res.status(404).json({ success: false, message: 'Account not found in this school.' });
+          return;
+        }
+        await withSchoolDb(actor.schoolId, async (client) => {
+          await client.query(
+            `update school_sessions set revoked_at = now()
+             where user_id = $1 and school_id = $2 and revoked_at is null`,
+            [updated.id, actor.schoolId]
+          );
+          await recordDbAudit(client, actor, {
+            category: 'Authentication',
+            action: 'ADMIN_RESET_PASSWORD',
+            targetType: 'SchoolUser',
+            targetId: updated.id,
+            newValue: 'Password reset; active sessions revoked',
+          });
         });
-        res.json({ success: true, message: `Password reset for ${portalAcc.user.fullName}` });
-        return;
+        res.json({ success: true, message: `Password reset for ${updated.full_name}. The user must sign in again.` });
+      } catch (err) {
+        console.error('[adminRoutes] password reset failed:', err instanceof Error ? err.message : 'DB error');
+        res.status(503).json({ success: false, message: 'Password could not be reset. Please retry.' });
       }
-
-      res.status(404).json({ success: false, message: 'Account not found' });
     }
   );
 
