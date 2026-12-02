@@ -231,17 +231,42 @@ export const AdminStaffAndAcademicsPage: React.FC<{ mode: 'staff' | 'academics' 
           <DialogTitle fontWeight={700}>Allocate Staff Duty (Principal / HOD / Teacher)</DialogTitle>
           <Box component="form" onSubmit={handleAssign}>
             <DialogContent dividers sx={{ display: 'flex', flexDirection: 'column', gap: 1.75 }}>
-              <TextField select label="Staff Employee" size="small" value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
+              <TextField
+                select
+                label="Staff Employee"
+                size="small"
+                value={employeeId}
+                onChange={(e) => {
+                  const newEmpId = e.target.value;
+                  setEmployeeId(newEmpId);
+                  const isPrn = staffData.staff.find((s) => s.employeeId === newEmpId)?.role === 'PRINCIPAL';
+                  if (isPrn && assignmentType === 'CLASS_TEACHER') {
+                    setAssignmentType('SUBJECT_TEACHER');
+                  }
+                }}
+              >
                 {staffData.staff.map((s) => (
-                  <MenuItem key={s.id} value={s.employeeId}>
+                  <MenuItem
+                    key={s.id}
+                    value={s.employeeId}
+                    disabled={assignmentType === 'CLASS_TEACHER' && s.role === 'PRINCIPAL'}
+                  >
                     {s.fullName} ({s.employeeId} • {s.role})
+                    {s.role === 'PRINCIPAL' && assignmentType === 'CLASS_TEACHER' ? ' — Subject Teaching Only' : ''}
                   </MenuItem>
                 ))}
               </TextField>
               <TextField select label="Assignment Type" size="small" value={assignmentType} onChange={(e) => setAssignmentType(e.target.value as any)}>
-                <MenuItem value="CLASS_TEACHER">Class Teacher (1 Class / AY)</MenuItem>
-                <MenuItem value="SUBJECT_TEACHER">Subject & Class Teaching</MenuItem>
-                <MenuItem value="HOD">HOD Appointment (Principal Approval Required)</MenuItem>
+                <MenuItem
+                  value="CLASS_TEACHER"
+                  disabled={staffData.staff.find((s) => s.employeeId === employeeId)?.role === 'PRINCIPAL'}
+                >
+                  Class Teacher (1 Class / AY){staffData.staff.find((s) => s.employeeId === employeeId)?.role === 'PRINCIPAL' ? ' — Not Applicable for Principal' : ''}
+                </MenuItem>
+                <MenuItem value="SUBJECT_TEACHER">Subject & Class Teaching (Allowed for Principal & Teachers)</MenuItem>
+                <MenuItem value="HOD" disabled={staffData.staff.find((s) => s.employeeId === employeeId)?.role === 'PRINCIPAL'}>
+                  HOD Appointment (Principal Approval Required)
+                </MenuItem>
                 <MenuItem value="SUBSTITUTE">Substitute Assignment</MenuItem>
               </TextField>
               {assignmentType === 'HOD' ? (

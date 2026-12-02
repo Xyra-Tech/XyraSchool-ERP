@@ -26,7 +26,7 @@ const InfoRow: React.FC<{ label: string; value?: React.ReactNode }> = ({ label, 
     <Typography variant="caption" color="#64748b">
       {label}
     </Typography>
-    <Typography variant="body2" fontWeight={600}>
+    <Typography variant="body2" fontWeight={600} component="div">
       {value || '—'}
     </Typography>
   </Box>
@@ -37,7 +37,14 @@ export const TransportPage: React.FC = () => {
 
   if (bundleLoading && !bundle) return <LoadingState lines={2} />;
   if (bundleError) return <ErrorState message={bundleError} onRetry={refreshBundle} />;
-  if (!bundle) return null;
+  if (!bundle) {
+    return (
+      <EmptyState
+        title="No Transport Data Available"
+        description="No student record or bus route enrollment is linked to this account."
+      />
+    );
+  }
 
   const { transport, student } = bundle;
   const isParent = user?.role === 'PARENT';

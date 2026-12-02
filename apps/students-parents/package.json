@@ -13,6 +13,7 @@
     "@emotion/styled": "^11.14.0",
     "@mui/icons-material": "^6.4.5",
     "@mui/material": "^6.4.5",
+    "@supabase/supabase-js": "^2.119.2",
     "@xyratech/api-client": "workspace:*",
     "@xyratech/shared-types": "workspace:*",
     "@xyratech/shared-ui": "workspace:*",

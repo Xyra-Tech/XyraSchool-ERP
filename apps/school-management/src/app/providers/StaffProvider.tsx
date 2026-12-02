@@ -64,6 +64,19 @@ export const StaffProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setToast((prev) => ({ ...prev, open: false }));
   }, []);
 
+  // Server-side token rejection (e.g. backend restart) clears the stored
+  // session in the API client; mirror that in React state so the route guards
+  // send the user back to sign-in.
+  useEffect(() => {
+    const handleExpired = () => {
+      setSession(null);
+      setNotifications([]);
+      notify('Your staff session has expired. Please sign in again.', 'warning');
+    };
+    window.addEventListener('xyratech:staff-session-expired', handleExpired);
+    return () => window.removeEventListener('xyratech:staff-session-expired', handleExpired);
+  }, [notify]);
+
   // Session expiry monitor
   useEffect(() => {
     if (!session) return;
@@ -108,12 +121,13 @@ export const StaffProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const next = await staffApi.login(identifier, password, rememberMe, selectedRole);
         saveStaffSession(next);
         setSession(next);
+        closeToast();
         return next.user;
       } finally {
         setAuthLoading(false);
       }
     },
-    []
+    [closeToast]
   );
 
   const signOut = useCallback(async () => {

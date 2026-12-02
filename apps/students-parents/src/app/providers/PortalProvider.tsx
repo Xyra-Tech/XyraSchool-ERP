@@ -76,6 +76,22 @@ export const PortalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setToast((prev) => ({ ...prev, open: false }));
   }, []);
 
+  // Server-side token rejection (e.g. backend restart) clears the stored
+  // session in the API client; mirror that in React state so the route guards
+  // send the user back to sign-in.
+  useEffect(() => {
+    const handleExpired = () => {
+      setSession(null);
+      setBundle(null);
+      setLinkedChildren([]);
+      setSelectedStudentId('');
+      setNotifications([]);
+      notify('Your session has expired. Please sign in again.', 'warning');
+    };
+    window.addEventListener('xyratech:portal-session-expired', handleExpired);
+    return () => window.removeEventListener('xyratech:portal-session-expired', handleExpired);
+  }, [notify]);
+
   // Periodic session expiry monitor
   useEffect(() => {
     if (!session) return;
@@ -160,12 +176,13 @@ export const PortalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const nextSession = await portalApi.login(identifier, password, rememberMe);
         saveStoredSession(nextSession);
         setSession(nextSession);
+        closeToast();
         return nextSession.user;
       } finally {
         setAuthLoading(false);
       }
     },
-    []
+    [closeToast]
   );
 
   const signOut = useCallback(async () => {

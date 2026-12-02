@@ -5,20 +5,27 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
+    "platform:dev": "tsx src/modules/platform/index.ts",
+    "platform:migrate": "tsx scripts/platform-migrate.ts",
+    "platform:seed": "tsx scripts/platform-seed.ts",
     "test": "vitest run",
     "build": "tsc --noEmit"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.119.2",
+    "@upstash/redis": "^1.41.1",
     "@xyratech/shared-types": "workspace:*",
     "@xyratech/shared-utils": "workspace:*",
     "cors": "^2.8.5",
     "express": "^4.21.2",
+    "pg": "^8.13.3",
     "zod": "^3.24.2"
   },
   "devDependencies": {
     "@types/cors": "^2.8.17",
     "@types/express": "^5.0.0",
     "@types/node": "^22.13.4",
+    "@types/pg": "^8.11.11",
     "@types/supertest": "^6.0.2",
     "supertest": "^7.0.0",
     "tsx": "^4.19.3",

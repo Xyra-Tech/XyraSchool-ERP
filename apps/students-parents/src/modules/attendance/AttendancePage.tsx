@@ -22,6 +22,7 @@ import { usePortal } from '../../app/providers/PortalProvider';
 import { computeAttendanceStats, formatShortDate } from '@xyratech/shared-utils/portalDataset';
 import { AttendanceDayStatus, AttendanceEntry } from '@xyratech/shared-types/portal';
 import {
+  EmptyState,
   ErrorState,
   LoadingState,
   MetricCard,
@@ -100,7 +101,14 @@ export const AttendancePage: React.FC = () => {
 
   if (bundleLoading && !bundle) return <LoadingState lines={3} />;
   if (bundleError) return <ErrorState message={bundleError} onRetry={refreshBundle} />;
-  if (!bundle) return null;
+  if (!bundle) {
+    return (
+      <EmptyState
+        title="No Attendance Data Available"
+        description="No attendance records found for this account yet. Attendance will update in real time as daily roll calls are recorded by class teachers."
+      />
+    );
+  }
 
   const formatMonth = (ym: string) => {
     const [y, m] = ym.split('-').map(Number);

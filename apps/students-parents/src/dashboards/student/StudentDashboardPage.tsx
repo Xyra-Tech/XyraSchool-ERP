@@ -27,6 +27,7 @@ import {
   formatShortDate,
 } from '@xyratech/shared-utils/portalDataset';
 import {
+  EmptyState,
   ErrorState,
   LoadingState,
   MetricCard,
@@ -39,7 +40,14 @@ export const StudentDashboardPage: React.FC = () => {
 
   if (bundleLoading && !bundle) return <LoadingState lines={4} />;
   if (bundleError) return <ErrorState message={bundleError} onRetry={refreshBundle} />;
-  if (!bundle) return null;
+  if (!bundle) {
+    return (
+      <EmptyState
+        title="Student Profile Pending Enrollment"
+        description="Your student portal login is active, but your academic enrollment has not been linked by the school administration yet."
+      />
+    );
+  }
 
   const { student, attendance, examinations, timetable, homework, announcements, events } = bundle;
   const attStats = computeAttendanceStats(attendance, student.academicYear);

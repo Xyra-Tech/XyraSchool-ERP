@@ -41,6 +41,7 @@ import {
 } from '@mui/icons-material';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { StaffTopRole } from '@xyratech/shared-types/staff';
+import { LanguageSwitcher, useLanguage } from '@xyratech/shared-ui';
 import { useStaff } from '../../app/providers/StaffProvider';
 import { staffApi } from '@xyratech/api-client/staff';
 
@@ -58,12 +59,14 @@ const ROLE_OPTIONS: Array<{
   { value: 'ASSISTANT_TEACHER', submitAs: 'TEACHER', label: 'Assistant Teacher', icon: <TeacherIcon fontSize="small" /> },
   { value: 'ADMINISTRATIVE_STAFF', submitAs: 'ADMINISTRATIVE_STAFF', label: 'Administrative Staff', icon: <AdminStaffIcon fontSize="small" /> },
   { value: 'OTHER_STAFF', submitAs: 'OTHER_STAFF', label: 'Other Staff', icon: <OtherStaffIcon fontSize="small" /> },
+  { value: 'MANAGEMENT', submitAs: 'MANAGEMENT', label: 'Management / Correspondent', icon: <AdminStaffIcon fontSize="small" /> },
 ];
 
 export const StaffLoginPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { signIn, authLoading } = useStaff();
+  const { t } = useLanguage();
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -89,15 +92,15 @@ export const StaffLoginPage: React.FC = () => {
     e.preventDefault();
     setError(null);
     if (!identifier.trim()) {
-      setError('Enter your registered username, email, mobile number, or Employee ID.');
+      setError(t('Enter your registered username, email, mobile number, or Employee ID.'));
       return;
     }
     if (!password) {
-      setError('Enter your password.');
+      setError(t('Enter your password.'));
       return;
     }
     if (!selectedRole) {
-      setError('Select your login role.');
+      setError(t('Select your login role.'));
       return;
     }
 
@@ -134,7 +137,7 @@ export const StaffLoginPage: React.FC = () => {
         navigate(target, { replace: true });
       }
     } catch (err: any) {
-      setError(err?.message || 'Sign in failed. Please verify your staff credentials.');
+      setError(err?.message || t('Sign in failed. Please verify your staff credentials.'));
     }
   };
 
@@ -155,7 +158,7 @@ export const StaffLoginPage: React.FC = () => {
     e.preventDefault();
     setResetError(null);
     if (!resetIdentifier.trim()) {
-      setResetError('Enter your registered staff identifier.');
+      setResetError(t('Enter your registered staff identifier.'));
       return;
     }
     setResetBusy(true);
@@ -165,7 +168,7 @@ export const StaffLoginPage: React.FC = () => {
       setDevOtpHint(res.devVerificationCodeHint);
       setResetStep(1);
     } catch (err: any) {
-      setResetError(err?.message || 'Unable to locate account.');
+      setResetError(err?.message || t('Unable to locate account.'));
     } finally {
       setResetBusy(false);
     }
@@ -175,7 +178,7 @@ export const StaffLoginPage: React.FC = () => {
     e.preventDefault();
     setResetError(null);
     if (otpInput.trim().length !== 6) {
-      setResetError('Enter the 6-digit verification code.');
+      setResetError(t('Enter the 6-digit verification code.'));
       return;
     }
     setResetBusy(true);
@@ -183,7 +186,7 @@ export const StaffLoginPage: React.FC = () => {
       await staffApi.verifyResetOtp(resetIdentifier.trim(), otpInput.trim());
       setResetStep(2);
     } catch (err: any) {
-      setResetError(err?.message || 'Verification failed.');
+      setResetError(err?.message || t('Verification failed.'));
     } finally {
       setResetBusy(false);
     }
@@ -193,21 +196,21 @@ export const StaffLoginPage: React.FC = () => {
     e.preventDefault();
     setResetError(null);
     if (newPassword.length < 8) {
-      setResetError('New password must be at least 8 characters.');
+      setResetError(t('New password must be at least 8 characters.'));
       return;
     }
     if (newPassword !== confirmNewPassword) {
-      setResetError('Passwords do not match.');
+      setResetError(t('Passwords do not match.'));
       return;
     }
     setResetBusy(true);
     try {
       await staffApi.resetPassword(resetIdentifier.trim(), otpInput.trim(), newPassword);
-      setResetSuccess('Password updated cleanly. You can now sign in with your new password.');
+      setResetSuccess(t('Password updated cleanly. You can now sign in with your new password.'));
       setIdentifier(resetIdentifier.trim());
       setPassword('');
     } catch (err: any) {
-      setResetError(err?.message || 'Password reset failed.');
+      setResetError(err?.message || t('Password reset failed.'));
     } finally {
       setResetBusy(false);
     }
@@ -253,7 +256,7 @@ export const StaffLoginPage: React.FC = () => {
               XYRATECH SCHOOL ERP
             </Typography>
             <Typography variant="caption" sx={{ color: '#94a3b8' }}>
-              School Staff & Academic Operations
+              {t('School Staff & Academic Operations')}
             </Typography>
           </Box>
         </Box>
@@ -261,7 +264,7 @@ export const StaffLoginPage: React.FC = () => {
         <Box sx={{ my: { xs: 4, md: 0 }, maxWidth: 480 }}>
           <Chip
             icon={<SecurityIcon sx={{ fontSize: 16, color: '#38bdf8 !important' }} />}
-            label="Role-Enforced Faculty & Principal Gateway"
+            label={t('Role-Enforced Faculty & Principal Gateway')}
             size="small"
             sx={{
               bgcolor: 'rgba(2, 132, 199, 0.16)',
@@ -271,11 +274,12 @@ export const StaffLoginPage: React.FC = () => {
             }}
           />
           <Typography variant="h4" fontWeight={700} gutterBottom sx={{ lineHeight: 1.25 }}>
-            Unified Workspace for School Leadership & Teachers
+            {t('Unified Workspace for School Leadership & Teachers')}
           </Typography>
           <Typography variant="body1" sx={{ color: '#cbd5e1', mb: 3, lineHeight: 1.65 }}>
-            Manage assigned classrooms, daily student attendance, assignments and evaluations,
-            examination marks entry, and parent communication from a single central academic system.
+            {t(
+              'Manage assigned classrooms, daily student attendance, assignments and evaluations, examination marks entry, and parent communication from a single central academic system.'
+            )}
           </Typography>
 
           <Grid container spacing={1.5}>
@@ -294,10 +298,10 @@ export const StaffLoginPage: React.FC = () => {
                   }}
                 >
                   <Typography variant="subtitle2" fontWeight={700} color="#f8fafc">
-                    {item.label}
+                    {t(item.label)}
                   </Typography>
                   <Typography variant="caption" sx={{ color: '#94a3b8' }}>
-                    {item.desc}
+                    {t(item.desc)}
                   </Typography>
                 </Box>
               </Grid>
@@ -306,7 +310,7 @@ export const StaffLoginPage: React.FC = () => {
         </Box>
 
         <Typography variant="caption" sx={{ color: '#64748b' }}>
-          XyraTech Public Academy (XYRA-BLR-01) • Academic Year 2026–2027
+          {t('XyraTech Public Academy (XYRA-BLR-01) • Academic Year 2026–2027')}
         </Typography>
       </Box>
 
@@ -347,17 +351,17 @@ export const StaffLoginPage: React.FC = () => {
             </Box>
             <Box>
               <Typography variant="h6" fontWeight={700}>
-                School Staff Sign In
+                {t('School Staff Sign In')}
               </Typography>
               <Typography variant="caption" color="text.secondary">
-                Principals & Teachers sign in with one shared portal
+                {t('Principals & Teachers sign in with one shared portal')}
               </Typography>
             </Box>
+            <LanguageSwitcher sx={{ ml: 'auto' }} />
           </Box>
 
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
-            Your workspace dashboard and classroom permissions are resolved automatically upon
-            authentication.
+            {t('Your workspace dashboard and classroom permissions are resolved automatically upon authentication.')}
           </Typography>
 
           {error && (
@@ -368,7 +372,7 @@ export const StaffLoginPage: React.FC = () => {
 
           <Box component="form" onSubmit={handleSubmit} sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <TextField
-              label="Username, Email, Mobile, or Employee ID"
+              label={t('Username, Email, Mobile, or Employee ID')}
               placeholder="e.g. priya.sharma@xyraschool.edu"
               fullWidth
               value={identifier}
@@ -377,7 +381,7 @@ export const StaffLoginPage: React.FC = () => {
             />
 
             <TextField
-              label="Password"
+              label={t('Password')}
               type={showPassword ? 'text' : 'password'}
               fullWidth
               value={password}
@@ -400,7 +404,7 @@ export const StaffLoginPage: React.FC = () => {
             <TextField
               select
               required
-              label="Role"
+              label={t('Role')}
               fullWidth
               value={selectedRole}
               onChange={(e) => setSelectedRole(e.target.value as string)}
@@ -414,16 +418,16 @@ export const StaffLoginPage: React.FC = () => {
                       return (
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                           <AdminStaffIcon fontSize="small" />
-                          <Typography>Management / Correspondent</Typography>
+                          <Typography>{t('Management / Correspondent')}</Typography>
                         </Box>
                       );
                     }
-                    return <Typography color="text.secondary">Select your role</Typography>;
+                    return <Typography color="text.secondary">{t('Select your role')}</Typography>;
                   }
                   return (
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                       {found.icon}
-                      <Typography>{found.label}</Typography>
+                      <Typography>{t(found.label)}</Typography>
                     </Box>
                   );
                 },
@@ -439,7 +443,7 @@ export const StaffLoginPage: React.FC = () => {
               {ROLE_OPTIONS.map((opt) => (
                 <MenuItem key={opt.value} value={opt.value}>
                   <ListItemIcon sx={{ minWidth: 32 }}>{opt.icon}</ListItemIcon>
-                  <ListItemText primary={opt.label} />
+                  <ListItemText primary={t(opt.label)} />
                 </MenuItem>
               ))}
             </TextField>
@@ -453,10 +457,10 @@ export const StaffLoginPage: React.FC = () => {
                     onChange={(e) => setRememberMe(e.target.checked)}
                   />
                 }
-                label={<Typography variant="body2">Remember me</Typography>}
+                label={<Typography variant="body2">{t('Remember me')}</Typography>}
               />
               <Link component="button" type="button" variant="body2" fontWeight={600} onClick={openResetDialog}>
-                Forgot password?
+                {t('Forgot password?')}
               </Link>
             </Box>
 
@@ -467,13 +471,13 @@ export const StaffLoginPage: React.FC = () => {
               disabled={authLoading}
               sx={{ bgcolor: '#0284c7', py: 1.25 }}
             >
-              {authLoading ? <CircularProgress size={22} color="inherit" /> : 'Sign In to Staff Portal'}
+              {authLoading ? <CircularProgress size={22} color="inherit" /> : t('Sign In to Staff Portal')}
             </Button>
           </Box>
 
           <Divider sx={{ my: 2.5 }}>
             <Typography variant="caption" color="text.secondary">
-              Illustrative Demo Staff Accounts
+              {t('Illustrative Demo Staff Accounts')}
             </Typography>
           </Divider>
 
@@ -496,7 +500,7 @@ export const StaffLoginPage: React.FC = () => {
                 size="small"
                 clickable
                 variant="outlined"
-                label={demo.label}
+                label={t(demo.label)}
                 onClick={() => {
                   setIdentifier(demo.id);
                   setPassword(demo.pw);
@@ -522,15 +526,15 @@ export const StaffLoginPage: React.FC = () => {
             <SupportIcon sx={{ color: '#0284c7', fontSize: 20, mt: 0.25 }} />
             <Box>
               <Typography variant="caption" fontWeight={700} display="block">
-                IT & Administration Support
+                {t('IT & Administration Support')}
               </Typography>
               <Typography variant="caption" color="text.secondary" display="block">
                 helpdesk@xyraschool.edu • Ext. 402 (Mon–Sat, 07:30 AM – 04:30 PM)
               </Typography>
               <Typography variant="caption" color="text.secondary">
-                Parent or Student?{' '}
+                {t('Parent or Student?')}{' '}
                 <Link href="http://localhost:3002/portal/login" fontWeight={600}>
-                  Open Parent & Student Portal
+                  {t('Open Parent & Student Portal')}
                 </Link>
               </Typography>
             </Box>
@@ -540,12 +544,12 @@ export const StaffLoginPage: React.FC = () => {
 
       {/* Forgot Password & OTP Reset Dialog */}
       <Dialog open={resetOpen} onClose={() => setResetOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle fontWeight={700}>Reset Staff Password</DialogTitle>
+        <DialogTitle fontWeight={700}>{t('Reset Staff Password')}</DialogTitle>
         <DialogContent dividers>
           <Stepper activeStep={resetStep} sx={{ mb: 2.5 }} alternativeLabel>
-            <Step><StepLabel>Identify</StepLabel></Step>
-            <Step><StepLabel>Verify OTP</StepLabel></Step>
-            <Step><StepLabel>New Password</StepLabel></Step>
+            <Step><StepLabel>{t('Identify')}</StepLabel></Step>
+            <Step><StepLabel>{t('Verify OTP')}</StepLabel></Step>
+            <Step><StepLabel>{t('New Password')}</StepLabel></Step>
           </Stepper>
 
           {resetError && <Alert severity="error" sx={{ mb: 2 }}>{resetError}</Alert>}
@@ -554,7 +558,7 @@ export const StaffLoginPage: React.FC = () => {
           {resetStep === 0 && (
             <Box component="form" id="staff-otp-req" onSubmit={handleRequestOtp}>
               <TextField
-                label="Staff Email, Username, Mobile, or Employee ID"
+                label={t('Staff Email, Username, Mobile, or Employee ID')}
                 fullWidth
                 size="small"
                 value={resetIdentifier}
@@ -574,7 +578,7 @@ export const StaffLoginPage: React.FC = () => {
                 )}
               </Typography>
               <TextField
-                label="6-Digit Verification Code"
+                label={t('6-Digit Verification Code')}
                 fullWidth
                 size="small"
                 value={otpInput}
@@ -586,7 +590,7 @@ export const StaffLoginPage: React.FC = () => {
           {resetStep === 2 && !resetSuccess && (
             <Box component="form" id="staff-pw-reset" onSubmit={handleResetPassword} sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
               <TextField
-                label="New Password (min 8 characters)"
+                label={t('New Password (min 8 characters)')}
                 type="password"
                 fullWidth
                 size="small"
@@ -594,7 +598,7 @@ export const StaffLoginPage: React.FC = () => {
                 onChange={(e) => setNewPassword(e.target.value)}
               />
               <TextField
-                label="Confirm New Password"
+                label={t('Confirm New Password')}
                 type="password"
                 fullWidth
                 size="small"
@@ -606,21 +610,21 @@ export const StaffLoginPage: React.FC = () => {
         </DialogContent>
         <DialogActions sx={{ px: 2.5, py: 1.5 }}>
           <Button onClick={() => setResetOpen(false)} color="inherit">
-            {resetSuccess ? 'Done' : 'Cancel'}
+            {resetSuccess ? t('Done') : t('Cancel')}
           </Button>
           {resetStep === 0 && (
             <Button type="submit" form="staff-otp-req" variant="contained" disabled={resetBusy} sx={{ bgcolor: '#0284c7' }}>
-              Send Code
+              {t('Send Code')}
             </Button>
           )}
           {resetStep === 1 && (
             <Button type="submit" form="staff-otp-verify" variant="contained" disabled={resetBusy} sx={{ bgcolor: '#0284c7' }}>
-              Verify Code
+              {t('Verify Code')}
             </Button>
           )}
           {resetStep === 2 && !resetSuccess && (
             <Button type="submit" form="staff-pw-reset" variant="contained" disabled={resetBusy} sx={{ bgcolor: '#0284c7' }}>
-              Save New Password
+              {t('Save New Password')}
             </Button>
           )}
         </DialogActions>

@@ -7,6 +7,7 @@ import {
   Box,
   Button,
   Chip,
+  CircularProgress,
   Divider,
   Drawer,
   IconButton,
@@ -66,6 +67,7 @@ import {
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { StaffUser } from '@xyratech/shared-types/staff';
 import { formatDateTime } from '@xyratech/shared-utils/portalDataset';
+import { LanguageSwitcher, SkipToContent, useDocumentTitle, useLanguage } from '@xyratech/shared-ui';
 import { useStaff } from '../../app/providers/StaffProvider';
 
 interface NavGroup {
@@ -393,13 +395,12 @@ export const TeacherShell: React.FC<{
     toast,
     closeToast,
   } = useStaff();
+  const { t } = useLanguage();
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
-
-  if (!user) return null;
 
   const isHod = mode === 'HOD';
   const isPrincipal = mode === 'PRINCIPAL';
@@ -418,15 +419,36 @@ export const TeacherShell: React.FC<{
           ? '/staff/hod/teaching'
           : '/staff/teacher';
   const accountBase = isPrincipal ? '/staff/principal' : isAdmin ? '/staff/admin' : basePath;
-  const navGroups = isPrincipal
-    ? buildPrincipalNavGroups(user)
+  const navGroups = user
+    ? isPrincipal
+      ? buildPrincipalNavGroups(user)
+      : isAdmin
+        ? buildAdminNavGroups(user)
+        : isOtherStaff
+          ? buildOtherStaffNavGroups(user)
+          : isHod
+            ? buildHodNavGroups(user.classTeacherOf)
+            : buildTeacherNavGroups('/staff/teacher', user.classTeacherOf)
+    : [];
+
+  const activeNavItem = navGroups
+    .flatMap((group) => group.items)
+    .filter((item) => !item.path.includes('?') && location.pathname.startsWith(item.path))
+    .sort((a, b) => b.path.length - a.path.length)[0];
+
+  const portalName = isPrincipal
+    ? 'XyraTech Principal Portal'
     : isAdmin
-      ? buildAdminNavGroups(user)
+      ? 'XyraTech Admin Portal'
       : isOtherStaff
-        ? buildOtherStaffNavGroups(user)
+        ? 'XyraTech Staff Portal'
         : isHod
-          ? buildHodNavGroups(user.classTeacherOf)
-          : buildTeacherNavGroups('/staff/teacher', user.classTeacherOf);
+          ? 'XyraTech HOD Portal'
+          : 'XyraTech Teacher Portal';
+
+  useDocumentTitle(activeNavItem ? t(activeNavItem.label) : undefined, portalName);
+
+  if (!user) return null;
 
   const drawerWidth = collapsed ? COLLAPSED_WIDTH : EXPANDED_WIDTH;
   const initials = user.fullName
@@ -487,14 +509,14 @@ export const TeacherShell: React.FC<{
                 </Typography>
                 <Typography variant="caption" color={accentColor} fontWeight={700} display="block" noWrap>
                   {isPrincipal
-                    ? 'Principal Leadership'
+                    ? t('Principal Leadership')
                     : isAdmin
-                      ? user.permissions.adminDesignation || 'School Operations'
+                      ? user.permissions.adminDesignation || t('School Operations')
                       : isOtherStaff
-                        ? `${user.permissions.otherStaffCategory || 'Support Staff'} Portal`
+                        ? `${user.permissions.otherStaffCategory || t('Other Staff')} ${t('Portal')}`
                         : isHod
                           ? `HOD Portal (${user.department})`
-                          : 'Teacher Portal'}
+                          : t('Teacher Portal')}
                 </Typography>
               </Box>
             )}
@@ -525,7 +547,7 @@ export const TeacherShell: React.FC<{
                     letterSpacing: '0.06em',
                   }}
                 >
-                  {group.heading}
+                  {t(group.heading)}
                 </Typography>
               )}
               <List dense disablePadding>
@@ -561,7 +583,7 @@ export const TeacherShell: React.FC<{
                       </ListItemIcon>
                       {!isCompact && (
                         <ListItemText
-                          primary={item.label}
+                          primary={t(item.label)}
                           primaryTypographyProps={{ fontSize: '0.83rem', fontWeight: 500, noWrap: true }}
                         />
                       )}
@@ -570,7 +592,7 @@ export const TeacherShell: React.FC<{
                   return (
                     <ListItem key={item.path} disablePadding>
                       {isCompact ? (
-                        <Tooltip title={item.label} placement="right">
+                        <Tooltip title={t(item.label)} placement="right">
                           {btn}
                         </Tooltip>
                       ) : (
@@ -589,6 +611,7 @@ export const TeacherShell: React.FC<{
 
   return (
     <Box sx={{ display: 'flex', minHeight: '100vh', bgcolor: '#f8fafc' }}>
+      <SkipToContent />
       <Box
         component="nav"
         sx={{
@@ -698,7 +721,7 @@ export const TeacherShell: React.FC<{
               >
                 <TextField
                   size="small"
-                  placeholder="Search students or admission #..."
+                  placeholder={t('Search students or admission #...')}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   InputProps={{
@@ -712,7 +735,9 @@ export const TeacherShell: React.FC<{
                 />
               </Box>
 
-              <IconButton onClick={() => setNotifOpen(true)} aria-label="Notifications">
+              <LanguageSwitcher />
+
+              <IconButton onClick={() => setNotifOpen(true)} aria-label={t('Notifications')}>
                 <Badge badgeContent={unreadCount} color="error">
                   <BellIcon />
                 </Badge>
@@ -739,8 +764,21 @@ export const TeacherShell: React.FC<{
           </Toolbar>
         </AppBar>
 
-        <Box component="main" sx={{ flex: 1, p: { xs: 2, sm: 3 }, maxWidth: 1440, width: '100%', mx: 'auto' }}>
-          <Outlet />
+        <Box
+          component="main"
+          id="main-content"
+          tabIndex={-1}
+          sx={{ flex: 1, p: { xs: 2, sm: 3 }, maxWidth: 1440, width: '100%', mx: 'auto', outline: 'none' }}
+        >
+          <React.Suspense
+            fallback={
+              <Box sx={{ display: 'grid', placeItems: 'center', py: 12 }}>
+                <CircularProgress size={28} />
+              </Box>
+            }
+          >
+            <Outlet />
+          </React.Suspense>
         </Box>
       </Box>
 
@@ -760,13 +798,13 @@ export const TeacherShell: React.FC<{
         </Box>
         <Divider />
         <MenuItem onClick={() => { setMenuAnchor(null); navigate(`${accountBase}/profile`); }}>
-          My Profile
+          {t('My Profile')}
         </MenuItem>
         <MenuItem onClick={() => { setMenuAnchor(null); navigate(`${accountBase}/settings`); }}>
-          Settings & Password
+          {t('Settings & Password')}
         </MenuItem>
         <MenuItem onClick={() => { setMenuAnchor(null); navigate(`${accountBase}/support`); }}>
-          Help & Support
+          {t('Help & Support')}
         </MenuItem>
         <Divider />
         <MenuItem
@@ -777,7 +815,7 @@ export const TeacherShell: React.FC<{
           }}
           sx={{ color: '#dc2626' }}
         >
-          <LogoutIcon fontSize="small" sx={{ mr: 1 }} /> Sign Out
+          <LogoutIcon fontSize="small" sx={{ mr: 1 }} /> {t('Sign Out')}
         </MenuItem>
       </Menu>
 
@@ -790,10 +828,10 @@ export const TeacherShell: React.FC<{
       >
         <Box sx={{ p: 2.25, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <Typography variant="subtitle1" fontWeight={700}>
-            Notifications ({unreadCount} unread)
+            {t('Notifications')} ({unreadCount} {t('unread')})
           </Typography>
           <Button size="small" startIcon={<MarkAllReadIcon />} onClick={markAllNotificationsRead}>
-            Mark All Read
+            {t('Mark All Read')}
           </Button>
         </Box>
         <Divider />
@@ -825,7 +863,7 @@ export const TeacherShell: React.FC<{
               >
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', width: '100%', mb: 0.5 }}>
                   <Chip size="small" label={n.category} sx={{ height: 20, fontSize: '0.68rem', fontWeight: 600 }} />
-                  {!n.isRead && <Chip size="small" color="primary" label="New" sx={{ height: 20, fontSize: '0.68rem' }} />}
+                  {!n.isRead && <Chip size="small" color="primary" label={t('New')} sx={{ height: 20, fontSize: '0.68rem' }} />}
                 </Box>
                 <Typography variant="subtitle2" fontWeight={700}>{n.title}</Typography>
                 <Typography variant="caption" color="text.secondary" sx={{ mb: 0.5 }}>{n.message}</Typography>

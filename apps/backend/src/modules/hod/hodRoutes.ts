@@ -743,6 +743,16 @@ export function registerHodAndWorkspaceRoutes(
       return;
     }
 
+    // Rule: Principal must not be Class Teacher for any class (Principal may only take classes as Subject Teacher)
+    if (targetAcc.user.role === 'PRINCIPAL' && parsed.data.assignmentType === 'CLASS_TEACHER') {
+      res.status(400).json({
+        success: false,
+        code: 'PRINCIPAL_CANNOT_BE_CLASS_TEACHER',
+        message: 'Principal retains highest academic oversight and cannot be assigned as Class Teacher for any class. Principal may only take classes as a Subject Teacher.',
+      });
+      return;
+    }
+
     // Rule #1 & #2 enforcement: Archive previous active assignment cleanly without deleting history
     if (parsed.data.assignmentType === 'CLASS_TEACHER') {
       for (const a of store.staffAssignments) {

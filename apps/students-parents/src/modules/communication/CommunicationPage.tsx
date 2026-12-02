@@ -23,6 +23,7 @@ import { formatDateTime } from '@xyratech/shared-utils/portalDataset';
 import { CommunicationMessage } from '@xyratech/shared-types/portal';
 import {
   AccessDeniedState,
+  EmptyState,
   ErrorState,
   LoadingState,
   PortalDataTable,
@@ -51,7 +52,14 @@ export const CommunicationPage: React.FC = () => {
 
   if (bundleLoading && !bundle) return <LoadingState lines={3} />;
   if (bundleError) return <ErrorState message={bundleError} onRetry={refreshBundle} />;
-  if (!bundle) return null;
+  if (!bundle) {
+    return (
+      <EmptyState
+        title="No Communication Thread Available"
+        description="No linked student found. Parent-teacher messaging activates once your ward is enrolled."
+      />
+    );
+  }
 
   const { student, communications = [] } = bundle;
 

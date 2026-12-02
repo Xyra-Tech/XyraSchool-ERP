@@ -28,6 +28,7 @@ import { usePortal } from '../../app/providers/PortalProvider';
 import { formatCurrencyINR, formatShortDate } from '@xyratech/shared-utils/portalDataset';
 import {
   AccessDeniedState,
+  EmptyState,
   ErrorState,
   LoadingState,
   MetricCard,
@@ -49,7 +50,14 @@ export const FeesPaymentsPage: React.FC = () => {
 
   if (bundleLoading && !bundle) return <LoadingState lines={3} />;
   if (bundleError) return <ErrorState message={bundleError} onRetry={refreshBundle} />;
-  if (!bundle || !bundle.fees) return null;
+  if (!bundle || !bundle.fees) {
+    return (
+      <EmptyState
+        title="No Fee Schedule Available"
+        description="No active student record or fee schedule is linked to your account yet. When school administration admits or links your ward, fee breakdown and payment receipts will be accessible here."
+      />
+    );
+  }
 
   const { fees, student } = bundle;
   const cur = fees.currencySymbol;

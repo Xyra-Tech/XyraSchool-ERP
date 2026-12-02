@@ -32,6 +32,7 @@ import {
   CheckCircleOutline as VerifiedIcon,
 } from '@mui/icons-material';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { LanguageSwitcher, useLanguage } from '@xyratech/shared-ui';
 import { usePortal } from '../../app/providers/PortalProvider';
 import { portalApi } from '@xyratech/api-client/portal';
 
@@ -39,6 +40,7 @@ export const PortalLoginPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { signIn, authLoading } = usePortal();
+  const { t } = useLanguage();
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -64,11 +66,11 @@ export const PortalLoginPage: React.FC = () => {
     setError(null);
 
     if (!identifier.trim()) {
-      setError('Please enter your registered email address, mobile number, or username.');
+      setError(t('Please enter your registered email address, mobile number, or username.'));
       return;
     }
     if (!password) {
-      setError('Please enter your password.');
+      setError(t('Please enter your password.'));
       return;
     }
 
@@ -90,7 +92,7 @@ export const PortalLoginPage: React.FC = () => {
         navigate(safeTarget, { replace: true });
       }
     } catch (err: any) {
-      setError(err?.message || 'Sign in failed. Please check your credentials.');
+      setError(err?.message || t('Sign in failed. Please check your credentials.'));
     }
   };
 
@@ -111,7 +113,7 @@ export const PortalLoginPage: React.FC = () => {
     e.preventDefault();
     setResetError(null);
     if (!resetIdentifier.trim()) {
-      setResetError('Enter your registered email, mobile number, or username.');
+      setResetError(t('Enter your registered email, mobile number, or username.'));
       return;
     }
     setResetBusy(true);
@@ -121,7 +123,7 @@ export const PortalLoginPage: React.FC = () => {
       setDevOtpHint(res.devVerificationCodeHint);
       setResetStep(1);
     } catch (err: any) {
-      setResetError(err?.message || 'Unable to verify account.');
+      setResetError(err?.message || t('Unable to verify account.'));
     } finally {
       setResetBusy(false);
     }
@@ -131,7 +133,7 @@ export const PortalLoginPage: React.FC = () => {
     e.preventDefault();
     setResetError(null);
     if (otpInput.trim().length !== 6) {
-      setResetError('Please enter the 6-digit verification code.');
+      setResetError(t('Please enter the 6-digit verification code.'));
       return;
     }
     setResetBusy(true);
@@ -139,7 +141,7 @@ export const PortalLoginPage: React.FC = () => {
       await portalApi.verifyResetOtp(resetIdentifier.trim(), otpInput.trim());
       setResetStep(2);
     } catch (err: any) {
-      setResetError(err?.message || 'Verification failed.');
+      setResetError(err?.message || t('Verification failed.'));
     } finally {
       setResetBusy(false);
     }
@@ -149,21 +151,21 @@ export const PortalLoginPage: React.FC = () => {
     e.preventDefault();
     setResetError(null);
     if (newPassword.length < 8) {
-      setResetError('New password must be at least 8 characters long.');
+      setResetError(t('New password must be at least 8 characters long.'));
       return;
     }
     if (newPassword !== confirmNewPassword) {
-      setResetError('Passwords do not match.');
+      setResetError(t('Passwords do not match.'));
       return;
     }
     setResetBusy(true);
     try {
       await portalApi.resetPassword(resetIdentifier.trim(), otpInput.trim(), newPassword);
-      setResetSuccess('Password reset complete. You can now sign in with your new password.');
+      setResetSuccess(t('Password reset complete. You can now sign in with your new password.'));
       setIdentifier(resetIdentifier.trim());
       setPassword('');
     } catch (err: any) {
-      setResetError(err?.message || 'Failed to reset password.');
+      setResetError(err?.message || t('Failed to reset password.'));
     } finally {
       setResetBusy(false);
     }
@@ -212,7 +214,7 @@ export const PortalLoginPage: React.FC = () => {
                 XYRATECH SCHOOL ERP
               </Typography>
               <Typography variant="caption" sx={{ color: '#94a3b8' }}>
-                Connected Family & Student Portal
+                {t('Connected Family & Student Portal')}
               </Typography>
             </Box>
           </Box>
@@ -220,7 +222,7 @@ export const PortalLoginPage: React.FC = () => {
           <Box sx={{ my: { xs: 4, md: 0 }, maxWidth: 480 }}>
             <Chip
               size="small"
-              label="Academic Year 2026–2027"
+              label={t('Academic Year 2026–2027')}
               sx={{
                 bgcolor: 'rgba(2, 132, 199, 0.2)',
                 color: '#7dd3fc',
@@ -239,13 +241,13 @@ export const PortalLoginPage: React.FC = () => {
                 mb: 2,
               }}
             >
-              One unified portal for families and students.
+              {t('One unified portal for families and students.')}
             </Typography>
 
             <Typography variant="body1" sx={{ color: '#cbd5e1', lineHeight: 1.65, mb: 4 }}>
-              Track daily attendance, timetables, homework assignments, learning resources,
-              examination report cards, school notices, and fee receipts from a single secure
-              workspace.
+              {t(
+                'Track daily attendance, timetables, homework assignments, learning resources, examination report cards, school notices, and fee receipts from a single secure workspace.'
+              )}
             </Typography>
 
             {/* Clean Educational SVG Illustration */}
@@ -288,7 +290,7 @@ export const PortalLoginPage: React.FC = () => {
           </Box>
 
           <Typography variant="caption" sx={{ color: '#94a3b8' }}>
-            Role-based access control automatically routes parents and students after sign-in.
+            {t('Role-based access control automatically routes parents and students after sign-in.')}
           </Typography>
         </Grid>
 
@@ -335,16 +337,17 @@ export const PortalLoginPage: React.FC = () => {
                   XyraTech Public Academy
                 </Typography>
                 <Typography variant="caption" color="text.secondary">
-                  School Code: XYRA-BLR-01
+                  {t('School Code: XYRA-BLR-01')}
                 </Typography>
               </Box>
+              <LanguageSwitcher sx={{ ml: 'auto' }} />
             </Box>
 
             <Typography variant="h5" fontWeight={700} color="#0f172a" gutterBottom>
-              Portal Sign In
+              {t('Portal Sign In')}
             </Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
-              Sign in with your registered mobile number, email address, or username.
+              {t('Sign in with your registered mobile number, email address, or username.')}
             </Typography>
 
             {error && (
@@ -356,7 +359,7 @@ export const PortalLoginPage: React.FC = () => {
             <form onSubmit={handleSubmit} noValidate>
               <TextField
                 fullWidth
-                label="Email, Mobile Number, or Username"
+                label={t('Email, Mobile Number, or Username')}
                 placeholder="e.g. parent@xyraschool.edu or STU2026001"
                 margin="normal"
                 value={identifier}
@@ -367,7 +370,7 @@ export const PortalLoginPage: React.FC = () => {
 
               <TextField
                 fullWidth
-                label="Password"
+                label={t('Password')}
                 type={showPassword ? 'text' : 'password'}
                 margin="normal"
                 value={password}
@@ -378,7 +381,7 @@ export const PortalLoginPage: React.FC = () => {
                   endAdornment: (
                     <InputAdornment position="end">
                       <IconButton
-                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        aria-label={showPassword ? t('Hide password') : t('Show password')}
                         onClick={() => setShowPassword((p) => !p)}
                         edge="end"
                         size="small"
@@ -407,7 +410,7 @@ export const PortalLoginPage: React.FC = () => {
                       onChange={(e) => setRememberMe(e.target.checked)}
                     />
                   }
-                  label={<Typography variant="body2">Remember me</Typography>}
+                  label={<Typography variant="body2">{t('Remember me')}</Typography>}
                 />
 
                 <Link
@@ -417,7 +420,7 @@ export const PortalLoginPage: React.FC = () => {
                   onClick={openResetDialog}
                   sx={{ fontWeight: 600, color: '#0284c7' }}
                 >
-                  Forgot password?
+                  {t('Forgot password?')}
                 </Link>
               </Box>
 
@@ -434,7 +437,7 @@ export const PortalLoginPage: React.FC = () => {
                   '&:hover': { bgcolor: '#0369a1' },
                 }}
               >
-                {authLoading ? <CircularProgress size={24} color="inherit" /> : 'Sign In to Portal'}
+                {authLoading ? <CircularProgress size={24} color="inherit" /> : t('Sign In to Portal')}
               </Button>
             </form>
 
@@ -449,7 +452,7 @@ export const PortalLoginPage: React.FC = () => {
               }}
             >
               <Typography variant="caption" fontWeight={700} color="#475569" display="block" sx={{ mb: 1 }}>
-                DEVELOPMENT DEMO CREDENTIALS (CLICK TO FILL)
+                {t('DEVELOPMENT DEMO CREDENTIALS (CLICK TO FILL)')}
               </Typography>
               <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
                 <Chip
@@ -489,7 +492,7 @@ export const PortalLoginPage: React.FC = () => {
             >
               <SupportIcon sx={{ fontSize: 18, color: '#0284c7' }} />
               <Typography variant="caption">
-                Need access help? Contact School Helpdesk:{' '}
+                {t('Need access help? Contact School Helpdesk:')}{' '}
                 <strong>support@xyraschool.edu</strong> • <strong>+91 80 4120 8899</strong>
               </Typography>
             </Box>
@@ -499,17 +502,17 @@ export const PortalLoginPage: React.FC = () => {
 
       {/* Forgot Password / Verification / Reset Dialog */}
       <Dialog open={resetOpen} onClose={() => setResetOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle fontWeight={700}>Account Verification & Password Reset</DialogTitle>
+        <DialogTitle fontWeight={700}>{t('Account Verification & Password Reset')}</DialogTitle>
         <DialogContent dividers>
           <Stepper activeStep={resetStep} alternativeLabel sx={{ mb: 3 }}>
             <Step>
-              <StepLabel>Identify</StepLabel>
+              <StepLabel>{t('Identify')}</StepLabel>
             </Step>
             <Step>
-              <StepLabel>Verify</StepLabel>
+              <StepLabel>{t('Verify')}</StepLabel>
             </Step>
             <Step>
-              <StepLabel>Reset</StepLabel>
+              <StepLabel>{t('Reset')}</StepLabel>
             </Step>
           </Stepper>
 
@@ -527,13 +530,14 @@ export const PortalLoginPage: React.FC = () => {
           {resetStep === 0 && (
             <form id="reset-step-0" onSubmit={handleRequestOtp}>
               <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-                Enter your registered email, mobile number, or student username to receive a
-                6-digit verification code.
+                {t(
+                  'Enter your registered email, mobile number, or student username to receive a 6-digit verification code.'
+                )}
               </Typography>
               <TextField
                 fullWidth
                 size="small"
-                label="Email, Mobile, or Username"
+                label={t('Email, Mobile, or Username')}
                 value={resetIdentifier}
                 onChange={(e) => setResetIdentifier(e.target.value)}
                 required
@@ -544,17 +548,17 @@ export const PortalLoginPage: React.FC = () => {
           {resetStep === 1 && (
             <form id="reset-step-1" onSubmit={handleVerifyOtp}>
               <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-                Enter the 6-digit verification code sent to <strong>{maskedContact}</strong>.
+                {t('Enter the 6-digit verification code sent to')} <strong>{maskedContact}</strong>.
               </Typography>
               {devOtpHint && (
                 <Alert severity="info" sx={{ mb: 1.5 }}>
-                  Development verification code: <strong>{devOtpHint}</strong>
+                  {t('Development verification code:')} <strong>{devOtpHint}</strong>
                 </Alert>
               )}
               <TextField
                 fullWidth
                 size="small"
-                label="6-Digit Verification Code"
+                label={t('6-Digit Verification Code')}
                 value={otpInput}
                 onChange={(e) => setOtpInput(e.target.value.trim())}
                 inputProps={{ maxLength: 6 }}
@@ -569,7 +573,7 @@ export const PortalLoginPage: React.FC = () => {
                 fullWidth
                 size="small"
                 type="password"
-                label="New Password (min 8 chars)"
+                label={t('New Password (min 8 chars)')}
                 margin="dense"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
@@ -579,7 +583,7 @@ export const PortalLoginPage: React.FC = () => {
                 fullWidth
                 size="small"
                 type="password"
-                label="Confirm New Password"
+                label={t('Confirm New Password')}
                 margin="dense"
                 value={confirmNewPassword}
                 onChange={(e) => setConfirmNewPassword(e.target.value)}
@@ -590,7 +594,7 @@ export const PortalLoginPage: React.FC = () => {
         </DialogContent>
         <DialogActions sx={{ px: 2.5, py: 1.5 }}>
           <Button onClick={() => setResetOpen(false)} color="inherit">
-            {resetSuccess ? 'Back to Sign In' : 'Cancel'}
+            {resetSuccess ? t('Back to Sign In') : t('Cancel')}
           </Button>
           {resetStep === 0 && (
             <Button
@@ -600,7 +604,7 @@ export const PortalLoginPage: React.FC = () => {
               disabled={resetBusy}
               sx={{ bgcolor: '#0284c7' }}
             >
-              Send Verification Code
+              {t('Send Verification Code')}
             </Button>
           )}
           {resetStep === 1 && (
@@ -611,7 +615,7 @@ export const PortalLoginPage: React.FC = () => {
               disabled={resetBusy}
               sx={{ bgcolor: '#0284c7' }}
             >
-              Verify Code
+              {t('Verify Code')}
             </Button>
           )}
           {resetStep === 2 && !resetSuccess && (
@@ -622,7 +626,7 @@ export const PortalLoginPage: React.FC = () => {
               disabled={resetBusy}
               sx={{ bgcolor: '#0284c7' }}
             >
-              Update Password
+              {t('Update Password')}
             </Button>
           )}
         </DialogActions>

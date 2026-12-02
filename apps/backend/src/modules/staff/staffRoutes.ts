@@ -3,6 +3,11 @@
 // ==============================================================================
 
 import crypto from 'node:crypto';
+import {
+  findCachedSession,
+  removeCachedSession,
+  saveCachedSession,
+} from '../../services/sessionCache';
 import { Express, NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
 import {
@@ -196,9 +201,19 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
     }
 
     const token = header.slice('Bearer '.length).trim();
-    const session = store.staffSessions.get(token);
+    let session = store.staffSessions.get(token);
+    if (!session) {
+      const cached = findCachedSession('staff', token);
+      if (cached) {
+        store.staffSessions.set(token, cached as any);
+        session = store.staffSessions.get(token);
+      }
+    }
     if (!session || session.expiresAt < new Date()) {
-      if (session) store.staffSessions.delete(token);
+      if (session) {
+        store.staffSessions.delete(token);
+        removeCachedSession('staff', token);
+      }
       res.status(401).json({ success: false, message: 'Staff session expired or invalid' });
       return;
     }
@@ -323,6 +338,7 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
       role: targetAccount.user.role,
       expiresAt,
     });
+    saveCachedSession('staff', token, { userId: targetAccount.user.id, role: targetAccount.user.role, expiresAt });
 
     recordAudit(store, targetAccount.user, {
       category: 'Authentication',
@@ -348,7 +364,10 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
   });
 
   app.post('/api/v1/staff/auth/logout', requireStaffAuth, (req, res) => {
-    if (req.staffToken) store.staffSessions.delete(req.staffToken);
+    if (req.staffToken) {
+      store.staffSessions.delete(req.staffToken);
+      removeCachedSession('staff', req.staffToken);
+    }
     res.json({ success: true, message: 'Signed out cleanly' });
   });
 

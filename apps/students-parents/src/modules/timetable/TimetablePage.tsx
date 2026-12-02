@@ -26,7 +26,14 @@ export const TimetablePage: React.FC = () => {
 
   if (bundleLoading && !bundle) return <LoadingState lines={3} />;
   if (bundleError) return <ErrorState message={bundleError} onRetry={refreshBundle} />;
-  if (!bundle) return null;
+  if (!bundle) {
+    return (
+      <EmptyState
+        title="No Timetable Published"
+        description="No timetable has been published for your class section yet."
+      />
+    );
+  }
 
   const { timetable, student } = bundle;
   if (timetable.length === 0) {

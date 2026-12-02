@@ -14,6 +14,8 @@
     "./modules/admin": "./src/modules/admin/index.ts",
     "./modules/payroll": "./src/modules/payroll/index.ts",
     "./modules/timetable": "./src/modules/timetable/index.ts",
+    "./cache": "./src/cache/index.ts",
+    "./db": "./src/db/index.ts",
     "./portalDataset": "./src/portalDataset.ts",
     "./staffDataset": "./src/staffDataset.ts",
     "./hodEngine": "./src/hodEngine.ts",
@@ -22,9 +24,12 @@
     "./timetableEngine": "./src/timetableEngine.ts"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.49.1",
+    "@upstash/redis": "^1.41.1",
     "@xyratech/shared-types": "workspace:*"
   },
   "devDependencies": {
+    "@types/node": "^22.13.1",
     "typescript": "^5.7.3"
   }
 }

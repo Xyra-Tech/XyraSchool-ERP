@@ -257,6 +257,28 @@ http.interceptors.request.use((config) => {
   return config;
 });
 
+// A 401 outside the auth endpoints means the stored token is no longer valid
+// (server restarted, session revoked, or expired server-side). Drop the stale
+// session and let the app return to the sign-in screen instead of rendering
+// every workspace as a failed request.
+http.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (axios.isAxiosError(error) && error.response?.status === 401) {
+      const url = String(error.config?.url || '');
+      const isAuthEndpoint =
+        url.includes('/auth/') || url.includes('/login') || url.includes('login') || url.includes('password');
+      if (!isAuthEndpoint) {
+        clearStaffSession();
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('xyratech:staff-session-expired'));
+        }
+      }
+    }
+    return Promise.reject(error);
+  }
+);
+
 function isNetworkUnavailable(err: unknown): boolean {
   if (!axios.isAxiosError(err)) return false;
   return (

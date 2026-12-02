@@ -9,6 +9,7 @@ import {
   Box,
   Button,
   Chip,
+  CircularProgress,
   CssBaseline,
   Divider,
   Drawer,
@@ -57,6 +58,7 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { usePortal } from '../../app/providers/PortalProvider';
 import { NotificationCategory } from '@xyratech/shared-types/portal';
 import { formatDateTime } from '@xyratech/shared-utils/portalDataset';
+import { LanguageSwitcher, SkipToContent, useDocumentTitle, useLanguage } from '@xyratech/shared-ui';
 
 interface NavGroup {
   heading: string;
@@ -174,6 +176,7 @@ export const PortalShell: React.FC = () => {
     toast,
     closeToast,
   } = usePortal();
+  const { t } = useLanguage();
 
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [desktopCollapsed, setDesktopCollapsed] = useState(false);
@@ -181,10 +184,20 @@ export const PortalShell: React.FC = () => {
   const [notifFilter, setNotifFilter] = useState<NotificationCategory | 'ALL'>('ALL');
   const [userMenuAnchor, setUserMenuAnchor] = useState<null | HTMLElement>(null);
 
+  const isParent = user?.role === 'PARENT';
+  const navGroups = isParent ? PARENT_NAV : STUDENT_NAV;
+  const activeNavItem = navGroups
+    .flatMap((group) => group.items)
+    .filter((item) => location.pathname.startsWith(item.path))
+    .sort((a, b) => b.path.length - a.path.length)[0];
+
+  useDocumentTitle(
+    activeNavItem ? t(activeNavItem.label) : undefined,
+    isParent ? 'XyraTech Parent Portal' : 'XyraTech Student Portal'
+  );
+
   if (!user) return null;
 
-  const isParent = user.role === 'PARENT';
-  const navGroups = isParent ? PARENT_NAV : STUDENT_NAV;
   const activeWidth = desktopCollapsed ? 74 : DRAWER_WIDTH;
 
   const handleLogout = async () => {
@@ -255,7 +268,7 @@ export const PortalShell: React.FC = () => {
                 XyraTech Portal
               </Typography>
               <Typography variant="caption" color="#64748b">
-                {isParent ? 'Parent Workspace' : 'Student Workspace'}
+                {isParent ? t('Parent Workspace') : t('Student Workspace')}
               </Typography>
             </Box>
           )}
@@ -288,7 +301,7 @@ export const PortalShell: React.FC = () => {
                   letterSpacing: '0.06em',
                 }}
               >
-                {group.heading}
+                {t(group.heading)}
               </Typography>
             )}
             <List dense sx={{ px: 1 }}>
@@ -302,7 +315,7 @@ export const PortalShell: React.FC = () => {
                         navigate(item.path);
                         setMobileDrawerOpen(false);
                       }}
-                      title={collapsed ? item.label : undefined}
+                      title={collapsed ? t(item.label) : undefined}
                       sx={{
                         borderRadius: 1.75,
                         px: collapsed ? 1.5 : 1.75,
@@ -324,7 +337,7 @@ export const PortalShell: React.FC = () => {
                       </ListItemIcon>
                       {!collapsed && (
                         <ListItemText
-                          primary={item.label}
+                          primary={t(item.label)}
                           primaryTypographyProps={{
                             fontSize: '0.84rem',
                             fontWeight: selected ? 700 : 500,
@@ -345,6 +358,7 @@ export const PortalShell: React.FC = () => {
   return (
     <Box sx={{ display: 'flex', minHeight: '100vh', bgcolor: '#f8fafc' }}>
       <CssBaseline />
+      <SkipToContent />
 
       {/* Top Navigation Bar */}
       <AppBar
@@ -385,7 +399,7 @@ export const PortalShell: React.FC = () => {
                 {user.schoolName}
               </Typography>
               <Typography variant="caption" color="#64748b" noWrap>
-                {isParent ? 'Parent Portal' : 'Student Portal'} • AY 2026–2027
+                {isParent ? t('Parent Portal') : t('Student Portal')} • AY 2026–2027
               </Typography>
             </Box>
           </Box>
@@ -412,7 +426,7 @@ export const PortalShell: React.FC = () => {
                   fontWeight={600}
                   sx={{ display: { xs: 'none', sm: 'inline' } }}
                 >
-                  Child:
+                  {t('Child:')}
                 </Typography>
                 <select
                   aria-label="Select active child"
@@ -425,7 +439,7 @@ export const PortalShell: React.FC = () => {
                     fontSize: '0.82rem',
                     fontWeight: 600,
                     color: '#0f172a',
-                    outline: 'none',
+                    outlineColor: '#0284c7',
                     cursor: 'pointer',
                   }}
                 >
@@ -437,6 +451,8 @@ export const PortalShell: React.FC = () => {
                 </select>
               </Box>
             )}
+
+            <LanguageSwitcher />
 
             {/* Notification Centre Trigger */}
             <IconButton
@@ -497,7 +513,7 @@ export const PortalShell: React.FC = () => {
                 <ListItemIcon>
                   <AccountIcon fontSize="small" />
                 </ListItemIcon>
-                {isParent ? 'My Account' : 'My Profile'}
+                {isParent ? t('My Account') : t('My Profile')}
               </MenuItem>
               <MenuItem
                 onClick={() => {
@@ -508,14 +524,14 @@ export const PortalShell: React.FC = () => {
                 <ListItemIcon>
                   <SettingsIcon fontSize="small" />
                 </ListItemIcon>
-                Settings
+                {t('Settings')}
               </MenuItem>
               <Divider />
               <MenuItem onClick={handleLogout} sx={{ color: 'error.main' }}>
                 <ListItemIcon>
                   <LogoutIcon fontSize="small" color="error" />
                 </ListItemIcon>
-                Sign Out
+                {t('Sign Out')}
               </MenuItem>
             </Menu>
           </Box>
@@ -557,6 +573,8 @@ export const PortalShell: React.FC = () => {
       {/* Main Workspace */}
       <Box
         component="main"
+        id="main-content"
+        tabIndex={-1}
         sx={{
           flexGrow: 1,
           minWidth: 0,
@@ -564,9 +582,18 @@ export const PortalShell: React.FC = () => {
           mt: 8,
           mb: { xs: 8, md: 2 },
           p: { xs: 2, sm: 3 },
+          outline: 'none',
         }}
       >
-        <Outlet />
+        <React.Suspense
+          fallback={
+            <Box sx={{ display: 'grid', placeItems: 'center', py: 12 }}>
+              <CircularProgress size={28} />
+            </Box>
+          }
+        >
+          <Outlet />
+        </React.Suspense>
       </Box>
 
       {/* Mobile Bottom Navigation */}
@@ -591,7 +618,7 @@ export const PortalShell: React.FC = () => {
           }}
         >
           {bottomNavItems.map((item) => (
-            <BottomNavigationAction key={item.path} label={item.label} icon={item.icon} />
+            <BottomNavigationAction key={item.path} label={t(item.label)} icon={item.icon} />
           ))}
         </BottomNavigation>
       </Paper>
@@ -606,10 +633,10 @@ export const PortalShell: React.FC = () => {
         <Box sx={{ p: 2.25, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <Box>
             <Typography variant="subtitle1" fontWeight={700}>
-              Notification Centre
+              {t('Notification Centre')}
             </Typography>
             <Typography variant="caption" color="text.secondary">
-              {unreadNotificationCount} unread updates
+              {unreadNotificationCount} {t('unread updates')}
             </Typography>
           </Box>
           <Button
@@ -618,7 +645,7 @@ export const PortalShell: React.FC = () => {
             onClick={markAllNotificationsRead}
             disabled={unreadNotificationCount === 0}
           >
-            Mark All Read
+            {t('Mark All Read')}
           </Button>
         </Box>
         <Divider />
@@ -628,7 +655,7 @@ export const PortalShell: React.FC = () => {
             <Chip
               key={cat}
               size="small"
-              label={cat === 'ALL' ? 'All' : cat}
+              label={cat === 'ALL' ? t('All') : cat}
               clickable
               onClick={() => setNotifFilter(cat)}
               sx={{
@@ -644,7 +671,7 @@ export const PortalShell: React.FC = () => {
         <Box sx={{ flex: 1, overflowY: 'auto', p: 2, display: 'flex', flexDirection: 'column', gap: 1.25 }}>
           {filteredNotifs.length === 0 ? (
             <Typography variant="body2" color="text.secondary" align="center" sx={{ py: 4 }}>
-              No notifications in this category.
+              {t('No notifications in this category.')}
             </Typography>
           ) : (
             filteredNotifs.map((n) => (

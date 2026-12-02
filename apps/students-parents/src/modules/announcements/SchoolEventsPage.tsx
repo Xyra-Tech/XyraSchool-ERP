@@ -38,7 +38,14 @@ export const SchoolEventsPage: React.FC = () => {
 
   if (bundleLoading && !bundle) return <LoadingState lines={3} />;
   if (bundleError) return <ErrorState message={bundleError} onRetry={refreshBundle} />;
-  if (!bundle) return null;
+  if (!bundle) {
+    return (
+      <EmptyState
+        title="No School Events Scheduled"
+        description="No academic calendar events or school programmes scheduled at this time."
+      />
+    );
+  }
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>

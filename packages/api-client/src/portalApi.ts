@@ -90,6 +90,28 @@ http.interceptors.request.use((config) => {
   return config;
 });
 
+// A 401 outside the auth endpoints means the stored token is no longer valid
+// (server restarted, session revoked, or expired server-side). Drop the stale
+// session and return the portal to its sign-in screen instead of showing a
+// failed dashboard.
+http.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (axios.isAxiosError(error) && error.response?.status === 401) {
+      const url = String(error.config?.url || '');
+      const isAuthEndpoint =
+        url.includes('/auth/') || url.includes('/login') || url.includes('login') || url.includes('password');
+      if (!isAuthEndpoint) {
+        clearStoredSession();
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('xyratech:portal-session-expired'));
+        }
+      }
+    }
+    return Promise.reject(error);
+  }
+);
+
 function isNetworkUnavailable(err: unknown): boolean {
   if (!axios.isAxiosError(err)) return false;
   return (

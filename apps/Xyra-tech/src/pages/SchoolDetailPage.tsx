@@ -1,0 +1,526 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  Chip,
+  CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Divider,
+  IconButton,
+  Stack,
+  TextField,
+  Tooltip,
+  Typography,
+} from '@mui/material';
+import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
+import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
+import EditRoundedIcon from '@mui/icons-material/EditRounded';
+import SendRoundedIcon from '@mui/icons-material/SendRounded';
+import { api, ApiError } from '../api';
+import type { Invitation, SchoolDetail } from '../types';
+import { EmptyState, StatusChip, actionLabel, formatDate, formatDateTime } from '../components/shared';
+
+type StatusAction = 'activate' | 'suspend' | 'archive';
+
+const ACTION_COPY: Record<
+  StatusAction,
+  { title: string; body: string; confirm: string; color: 'primary' | 'warning' | 'error' }
+> = {
+  activate: {
+    title: 'Activate school',
+    body: 'The tenant will be marked active, its subscription resumed and the School Administrator allowed to sign in.',
+    confirm: 'Activate',
+    color: 'primary',
+  },
+  suspend: {
+    title: 'Suspend school',
+    body: 'School access is suspended while all tenant data is retained. The school can be activated again later.',
+    confirm: 'Suspend',
+    color: 'warning',
+  },
+  archive: {
+    title: 'Archive school',
+    body: 'Pending administrator invitations are revoked and the subscription is cancelled. Archived schools cannot be reactivated.',
+    confirm: 'Archive',
+    color: 'error',
+  },
+};
+
+const EMPTY_EDIT = {
+  name: '',
+  email: '',
+  phone: '',
+  city: '',
+  state: '',
+  website: '',
+  principalName: '',
+  principalEmail: '',
+  contactPersonName: '',
+  contactPersonEmail: '',
+};
+
+function InfoRow({ label, value }: { label: string; value?: string | null }) {
+  return (
+    <Stack direction="row" justifyContent="space-between" spacing={2} sx={{ py: 1.05 }}>
+      <Typography variant="body2" color="text.secondary">
+        {label}
+      </Typography>
+      <Typography variant="body2" sx={{ fontWeight: 500, textAlign: 'right', wordBreak: 'break-word' }}>
+        {value || '—'}
+      </Typography>
+    </Stack>
+  );
+}
+
+export function SchoolDetailPage() {
+  const { schoolId = '' } = useParams();
+  const navigate = useNavigate();
+  const [detail, setDetail] = useState<SchoolDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [pendingAction, setPendingAction] = useState<StatusAction | null>(null);
+  const [invitation, setInvitation] = useState<Invitation | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editForm, setEditForm] = useState(EMPTY_EDIT);
+
+  const load = useCallback(async () => {
+    try {
+      const result = await api.get<{ data: SchoolDetail }>(`/schools/${schoolId}`);
+      setDetail(result.data);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Unable to load school');
+    }
+  }, [schoolId]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const openEdit = () => {
+    if (!detail) return;
+    const school = detail.school;
+    setEditForm({
+      name: school.name,
+      email: school.email,
+      phone: school.phone,
+      city: school.city,
+      state: school.state,
+      website: school.website || '',
+      principalName: school.principalName,
+      principalEmail: school.principalEmail,
+      contactPersonName: school.contactPersonName,
+      contactPersonEmail: school.contactPersonEmail,
+    });
+    setEditOpen(true);
+  };
+
+  const saveEdit = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.patch(`/schools/${schoolId}`, editForm);
+      setEditOpen(false);
+      setNotice('School profile updated.');
+      await load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Unable to update school');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const runAction = async () => {
+    if (!pendingAction) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.post(`/schools/${schoolId}/${pendingAction}`);
+      setNotice(`School ${pendingAction}d successfully.`);
+      setPendingAction(null);
+      await load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : `Unable to ${pendingAction} school`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const reissue = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await api.post<{ data: Invitation }>(`/schools/${schoolId}/invitations`);
+      setInvitation(result.data);
+      setNotice('A fresh invitation was issued and any previous pending link revoked.');
+      await load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Unable to issue invitation');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const copy = async (value: string) => {
+    await navigator.clipboard.writeText(value);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2200);
+  };
+
+  if (!detail && !error) {
+    return (
+      <Box sx={{ display: 'grid', placeItems: 'center', minHeight: '50vh' }}>
+        <CircularProgress />
+      </Box>
+    );
+  }
+
+  if (!detail) {
+    return (
+      <>
+        <Button startIcon={<ArrowBackRoundedIcon />} onClick={() => navigate('/schools')} sx={{ mb: 2 }}>
+          Client schools
+        </Button>
+        <Alert severity="error">{error}</Alert>
+      </>
+    );
+  }
+
+  const { school, settings, subscription } = detail;
+  const pendingInvite = detail.invitations.find((entry) => entry.status === 'PENDING');
+
+  return (
+    <>
+      <Button startIcon={<ArrowBackRoundedIcon />} onClick={() => navigate('/schools')} sx={{ mb: 1.5 }}>
+        Client schools
+      </Button>
+
+      <Stack
+        direction={{ xs: 'column', md: 'row' }}
+        justifyContent="space-between"
+        alignItems={{ xs: 'flex-start', md: 'center' }}
+        spacing={2}
+        sx={{ mb: 3 }}
+      >
+        <Box>
+          <Stack direction="row" spacing={1.4} alignItems="center" flexWrap="wrap" useFlexGap>
+            <Typography variant="h4" sx={{ fontSize: { xs: 23, md: 28 } }}>
+              {school.name}
+            </Typography>
+            <StatusChip status={school.status} />
+          </Stack>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.7 }}>
+            {school.code} · Tenant {school.tenantId} · {school.city}, {school.state}
+          </Typography>
+        </Box>
+
+        <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+          <Button variant="outlined" startIcon={<EditRoundedIcon />} onClick={openEdit}>
+            Edit profile
+          </Button>
+          {school.status !== 'ACTIVE' && school.status !== 'ARCHIVED' && (
+            <Button variant="contained" onClick={() => setPendingAction('activate')}>
+              Activate
+            </Button>
+          )}
+          {(school.status === 'ACTIVE' || school.status === 'PENDING_ACTIVATION') && (
+            <Button color="warning" variant="outlined" onClick={() => setPendingAction('suspend')}>
+              Suspend
+            </Button>
+          )}
+          {school.status !== 'ARCHIVED' && (
+            <Button color="error" onClick={() => setPendingAction('archive')}>
+              Archive
+            </Button>
+          )}
+        </Stack>
+      </Stack>
+
+      {notice && (
+        <Alert severity="success" sx={{ mb: 2.5 }} onClose={() => setNotice(null)}>
+          {notice}
+        </Alert>
+      )}
+      {error && (
+        <Alert severity="error" sx={{ mb: 2.5 }} onClose={() => setError(null)}>
+          {error}
+        </Alert>
+      )}
+
+      <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', lg: '1.4fr 1fr' } }}>
+        <Stack spacing={2}>
+          <Card sx={{ p: 2.8 }}>
+            <Typography variant="h6" sx={{ mb: 1 }}>School profile</Typography>
+            <Divider />
+            <Box sx={{ display: 'grid', columnGap: 4, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
+              <Box>
+                <InfoRow label="Registration no." value={school.registrationNumber} />
+                <InfoRow label="Type" value={school.schoolType.replaceAll('_', ' ')} />
+                <InfoRow label="Board" value={school.boardAffiliation} />
+                <InfoRow label="Academic year" value={school.academicYearLabel} />
+                <InfoRow label="Website" value={school.website} />
+              </Box>
+              <Box>
+                <InfoRow label="School email" value={school.email} />
+                <InfoRow label="Phone" value={school.phone} />
+                <InfoRow label="Address" value={school.addressLine} />
+                <InfoRow label="Postal code" value={school.postalCode} />
+                <InfoRow label="Country" value={school.country} />
+              </Box>
+            </Box>
+          </Card>
+
+          <Card sx={{ p: 2.8 }}>
+            <Typography variant="h6" sx={{ mb: 1 }}>Leadership & contact</Typography>
+            <Divider />
+            <Box sx={{ display: 'grid', columnGap: 4, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
+              <Box>
+                <InfoRow label="Principal" value={school.principalName} />
+                <InfoRow label="Principal email" value={school.principalEmail} />
+                <InfoRow label="Principal phone" value={school.principalPhone} />
+              </Box>
+              <Box>
+                <InfoRow label="Contact person" value={school.contactPersonName} />
+                <InfoRow label="Contact email" value={school.contactPersonEmail} />
+                <InfoRow label="Contact phone" value={school.contactPersonPhone} />
+              </Box>
+            </Box>
+          </Card>
+
+          <Card>
+            <Box sx={{ p: 2.6, pb: 1.4 }}>
+              <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1}>
+                <Box>
+                  <Typography variant="h6">Administrator access</Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    One initial School Administrator per school. They create every other account.
+                  </Typography>
+                </Box>
+                <Button
+                  size="small"
+                  startIcon={<SendRoundedIcon />}
+                  onClick={reissue}
+                  disabled={busy || school.status === 'ARCHIVED'}
+                >
+                  {pendingInvite ? 'Reissue invitation' : 'Issue invitation'}
+                </Button>
+              </Stack>
+            </Box>
+
+            {detail.users.length === 0 ? (
+              <EmptyState
+                title="Administrator invitation not yet accepted"
+                description={
+                  pendingInvite
+                    ? `Invitation sent to ${pendingInvite.email}, expires ${formatDateTime(pendingInvite.expires_at)}.`
+                    : 'Issue an invitation link to provision the first administrator.'
+                }
+              />
+            ) : (
+              <Stack divider={<Divider />}>
+                {detail.users.map((user) => (
+                  <Stack
+                    key={user.id}
+                    direction="row"
+                    justifyContent="space-between"
+                    alignItems="center"
+                    spacing={1}
+                    sx={{ px: 2.6, py: 1.6 }}
+                  >
+                    <Box>
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                        {user.full_name}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        {user.email}
+                      </Typography>
+                    </Box>
+                    <Stack direction="row" spacing={1} alignItems="center">
+                      {user.is_school_admin && <Chip size="small" label="School Admin" />}
+                      <StatusChip status={user.status} />
+                    </Stack>
+                  </Stack>
+                ))}
+              </Stack>
+            )}
+
+            <Divider />
+            <Box sx={{ p: 2.6 }}>
+              <Typography variant="subtitle2" sx={{ mb: 1.2 }}>
+                Invitation history
+              </Typography>
+              {detail.invitations.length === 0 ? (
+                <Typography variant="body2" color="text.secondary">No invitations issued.</Typography>
+              ) : (
+                <Stack spacing={1.2}>
+                  {detail.invitations.map((entry) => (
+                    <Stack
+                      key={entry.id}
+                      direction={{ xs: 'column', sm: 'row' }}
+                      justifyContent="space-between"
+                      spacing={0.6}
+                    >
+                      <Box>
+                        <Typography variant="body2">{entry.email}</Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          Issued {formatDate(entry.created_at)} · Expires {formatDate(entry.expires_at)}
+                        </Typography>
+                      </Box>
+                      <StatusChip status={entry.status} />
+                    </Stack>
+                  ))}
+                </Stack>
+              )}
+            </Box>
+          </Card>
+        </Stack>
+
+        <Stack spacing={2}>
+          <Card sx={{ p: 2.8 }}>
+            <Typography variant="h6">Subscription</Typography>
+            <Divider sx={{ my: 1.4 }} />
+            <InfoRow label="Plan" value={school.planCode} />
+            <InfoRow label="Status" value={subscription?.status || '—'} />
+            <InfoRow label="Trial ends" value={subscription?.trial_ends_at ? formatDate(subscription.trial_ends_at) : '—'} />
+            <InfoRow label="Registered" value={formatDate(school.createdAt)} />
+            <InfoRow label="Activated" value={formatDate(school.activatedAt)} />
+          </Card>
+
+          <Card sx={{ p: 2.8 }}>
+            <Typography variant="h6">School configuration</Typography>
+            <Divider sx={{ my: 1.4 }} />
+            <InfoRow label="Timezone" value={settings?.timezone} />
+            <InfoRow label="Default language" value={settings?.default_language?.toUpperCase()} />
+            <InfoRow label="Periods / day" value={settings ? String(settings.periods_per_day) : '—'} />
+            <InfoRow label="Period length" value={settings ? `${settings.period_minutes} min` : '—'} />
+            <InfoRow label="Attendance mode" value={settings?.attendance_mode} />
+            <InfoRow label="Examination mode" value={settings?.examination_mode} />
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2, mb: 0.8 }}>
+              Enabled modules
+            </Typography>
+            <Stack direction="row" gap={0.7} flexWrap="wrap" useFlexGap>
+              {(settings?.module_access || []).map((module) => (
+                <Chip key={module} size="small" label={module} variant="outlined" />
+              ))}
+            </Stack>
+          </Card>
+
+          <Card>
+            <Box sx={{ p: 2.6, pb: 1 }}>
+              <Typography variant="h6">Activity</Typography>
+              <Typography variant="caption" color="text.secondary">
+                Immutable audit entries for this tenant
+              </Typography>
+            </Box>
+            {detail.activity.length === 0 ? (
+              <Box sx={{ p: 3, textAlign: 'center' }}>
+                <Typography variant="body2" color="text.secondary">No activity recorded.</Typography>
+              </Box>
+            ) : (
+              <Stack divider={<Divider />}>
+                {detail.activity.map((entry) => (
+                  <Box key={entry.id} sx={{ px: 2.6, py: 1.4 }}>
+                    <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1}>
+                      <Typography variant="body2" sx={{ fontWeight: 500 }}>
+                        {actionLabel(entry.action)}
+                      </Typography>
+                      <StatusChip status={entry.result} />
+                    </Stack>
+                    <Typography variant="caption" color="text.secondary">
+                      {entry.actor_email || 'System'} · {formatDateTime(entry.created_at)}
+                    </Typography>
+                  </Box>
+                ))}
+              </Stack>
+            )}
+          </Card>
+        </Stack>
+      </Box>
+
+      <Dialog open={editOpen} onClose={() => setEditOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>Edit school profile</DialogTitle>
+        <DialogContent>
+          <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, pt: 1 }}>
+            <TextField label="School name" value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} />
+            <TextField label="Phone" value={editForm.phone} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} />
+            <TextField label="School email" value={editForm.email} onChange={(e) => setEditForm({ ...editForm, email: e.target.value })} />
+            <TextField label="Website" value={editForm.website} onChange={(e) => setEditForm({ ...editForm, website: e.target.value })} />
+            <TextField label="City" value={editForm.city} onChange={(e) => setEditForm({ ...editForm, city: e.target.value })} />
+            <TextField label="State" value={editForm.state} onChange={(e) => setEditForm({ ...editForm, state: e.target.value })} />
+            <TextField label="Principal name" value={editForm.principalName} onChange={(e) => setEditForm({ ...editForm, principalName: e.target.value })} />
+            <TextField label="Principal email" value={editForm.principalEmail} onChange={(e) => setEditForm({ ...editForm, principalEmail: e.target.value })} />
+            <TextField label="Contact name" value={editForm.contactPersonName} onChange={(e) => setEditForm({ ...editForm, contactPersonName: e.target.value })} />
+            <TextField label="Contact email" value={editForm.contactPersonEmail} onChange={(e) => setEditForm({ ...editForm, contactPersonEmail: e.target.value })} />
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setEditOpen(false)}>Cancel</Button>
+          <Button variant="contained" onClick={saveEdit} disabled={busy}>
+            Save changes
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={Boolean(pendingAction)} onClose={() => setPendingAction(null)} maxWidth="xs" fullWidth>
+        <DialogTitle>{pendingAction ? ACTION_COPY[pendingAction].title : ''}</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary">
+            {pendingAction ? ACTION_COPY[pendingAction].body : ''}
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setPendingAction(null)}>Cancel</Button>
+          <Button
+            variant="contained"
+            color={pendingAction ? ACTION_COPY[pendingAction].color : 'primary'}
+            onClick={runAction}
+            disabled={busy}
+          >
+            {pendingAction ? ACTION_COPY[pendingAction].confirm : 'Confirm'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={Boolean(invitation)} onClose={() => setInvitation(null)} maxWidth="sm" fullWidth>
+        <DialogTitle>Administrator invitation link</DialogTitle>
+        <DialogContent>
+          <Alert severity="info" sx={{ mb: 2 }}>
+            This link is shown once. It expires {invitation ? formatDateTime(invitation.expiresAt) : ''}.
+          </Alert>
+          <Box
+            sx={{
+              p: 1.8,
+              borderRadius: 2,
+              bgcolor: '#f8fafc',
+              border: '1px dashed #cbd5e1',
+              fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+              fontSize: 12.5,
+              wordBreak: 'break-all',
+            }}
+          >
+            {invitation?.inviteUrl}
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <Tooltip title="Copy">
+            <IconButton onClick={() => invitation && copy(invitation.inviteUrl)}>
+              <ContentCopyRoundedIcon />
+            </IconButton>
+          </Tooltip>
+          <Typography variant="caption" sx={{ flex: 1, pl: 1 }}>
+            {copied ? 'Copied to clipboard' : ''}
+          </Typography>
+          <Button onClick={() => setInvitation(null)}>Done</Button>
+        </DialogActions>
+      </Dialog>
+    </>
+  );
+}

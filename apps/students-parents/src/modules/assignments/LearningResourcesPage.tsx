@@ -48,7 +48,14 @@ export const LearningResourcesPage: React.FC = () => {
 
   if (bundleLoading && !bundle) return <LoadingState lines={3} />;
   if (bundleError) return <ErrorState message={bundleError} onRetry={refreshBundle} />;
-  if (!bundle) return null;
+  if (!bundle) {
+    return (
+      <EmptyState
+        title="No Learning Resources Available"
+        description="No syllabus material, study notes, or recorded resources have been uploaded for your subjects yet."
+      />
+    );
+  }
 
   const handleDownload = (res: LearningResourceItem) => {
     const content = [

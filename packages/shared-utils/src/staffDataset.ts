@@ -108,8 +108,8 @@ export const CLASS_SECTION_CONFIGS: ClassSectionConfig[] = [
     section: 'C',
     academicYear: '2026–2027',
     roomNumber: 'Rm 112',
-    classTeacherEmployeeId: 'EMP-PRN-001',
-    classTeacherName: 'Dr. Rajeshwar Rao',
+    classTeacherEmployeeId: '',
+    classTeacherName: 'TBA',
   },
 ];
 
@@ -142,8 +142,8 @@ export function createInitialStaffAccounts(): InternalStaffAccount[] {
         academicYearId: 'AY-2026-27',
         academicYear: '2026–2027',
         departmentId: 'DEPT-ADMIN',
-        assignedClassSections: ['8-A', '8-B', '5-B', '7-C'],
-        classTeacherOf: '7-C',
+        assignedClassSections: ['8-A', '8-B'],
+        classTeacherOf: undefined,
         assignedSubjectCodes: ['LDR-801'],
         permissions: {
           canMarkAttendance: true,
@@ -1876,7 +1876,7 @@ export function createTeacherTimetableForEmployee(employeeId: string): TeacherTi
   if (employeeId === 'EMP-PRN-001') {
     const days: DailyTimetable['day'][] = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
     const basePattern: Array<Omit<TeacherTimetableSlot, 'id' | 'day'>> = [
-      { periodNumber: 1, startTime: '08:15 AM', endTime: '09:00 AM', isFreePeriod: false, subjectName: 'Homeroom Advisory (Class 7C)', subjectCode: 'LDR-801', classSectionId: '7-C', classLabel: 'Grade 7 – C', room: 'Rm 112', status: 'Completed' },
+      { periodNumber: 1, startTime: '08:15 AM', endTime: '09:00 AM', isFreePeriod: true, status: 'Free' },
       { periodNumber: 2, startTime: '09:00 AM', endTime: '09:45 AM', isFreePeriod: true, status: 'Free' },
       { periodNumber: 3, startTime: '10:05 AM', endTime: '10:50 AM', isFreePeriod: false, subjectName: 'Leadership & Ethics Seminar', subjectCode: 'LDR-801', classSectionId: '8-A', classLabel: 'Grade 8 – A', room: 'Rm 204', status: 'Current' },
       { periodNumber: 4, startTime: '10:50 AM', endTime: '11:35 AM', isFreePeriod: false, subjectName: 'Leadership & Ethics Seminar', subjectCode: 'LDR-801', classSectionId: '8-B', classLabel: 'Grade 8 – B', room: 'Rm 206', status: 'Upcoming' },

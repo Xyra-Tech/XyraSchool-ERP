@@ -40,3 +40,7 @@ pnpm dev:portal    # Starts Parent & Student Portal on http://localhost:3002/por
 - **Parent & Student (`/portal/login`)**
   - Parent: `parent@xyraschool.edu` (or `9845032110` / `lakshmi.kumar`) / `Parent@2026`
   - Student: `STU2026001` (or `aarav.kumar@student.xyraschool.edu`) / `Student@2026`
+
+The backend loads these login accounts only; all sample school records (students, attendance,
+exams, timetable, payroll, events, announcements) are empty. Run with `SEED_DEMO_DATA=true` to
+restore the demo dataset for local walkthroughs.

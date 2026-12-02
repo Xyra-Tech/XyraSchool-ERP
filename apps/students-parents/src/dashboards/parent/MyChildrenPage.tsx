@@ -19,7 +19,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { usePortal } from '../../app/providers/PortalProvider';
 import { formatCurrencyINR } from '@xyratech/shared-utils/portalDataset';
-import { LoadingState, StatusBadge } from '@xyratech/shared-ui';
+import { EmptyState, LoadingState, StatusBadge } from '@xyratech/shared-ui';
 
 export const MyChildrenPage: React.FC = () => {
   const navigate = useNavigate();
@@ -36,7 +36,13 @@ export const MyChildrenPage: React.FC = () => {
         </Typography>
       </Box>
 
-      <Grid container spacing={2.5}>
+      {linkedChildren.length === 0 ? (
+        <EmptyState
+          title="No Children Linked Yet"
+          description="No students are currently linked to your parent account. Once school administration admits your ward and records your parent email or mobile, they will appear here automatically."
+        />
+      ) : (
+        <Grid container spacing={2.5}>
         {linkedChildren.map((child) => {
           const active = child.studentId === selectedStudentId;
           return (
@@ -194,7 +200,8 @@ export const MyChildrenPage: React.FC = () => {
             </Grid>
           );
         })}
-      </Grid>
+        </Grid>
+      )}
     </Box>
   );
 };

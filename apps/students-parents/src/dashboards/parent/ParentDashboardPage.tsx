@@ -29,6 +29,7 @@ import {
   formatShortDate,
 } from '@xyratech/shared-utils/portalDataset';
 import {
+  EmptyState,
   ErrorState,
   LoadingState,
   MetricCard,
@@ -51,7 +52,14 @@ export const ParentDashboardPage: React.FC = () => {
 
   if (bundleLoading && !bundle) return <LoadingState lines={4} />;
   if (bundleError) return <ErrorState message={bundleError} onRetry={refreshBundle} />;
-  if (!user || !bundle) return null;
+  if (!user || !bundle) {
+    return (
+      <EmptyState
+        title="Welcome to XyraTech Parent Portal"
+        description="No active student record is currently linked to your parent account. As soon as your ward is admitted and enrolled by school administration, their live attendance, timetable, exam results, and fee schedules will appear right here."
+      />
+    );
+  }
 
   const { student, attendance, examinations, fees, events, recentActivities } = bundle;
   const attStats = computeAttendanceStats(attendance, student.academicYear);

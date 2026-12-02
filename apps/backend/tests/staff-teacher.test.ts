@@ -767,11 +767,13 @@ describe('XyraTech School Staff & Teacher Portal API', () => {
       expect(prnAsHod.status).toBe(400);
       expect(prnAsHod.body.code).toBe('PRINCIPAL_CANNOT_BE_HOD');
 
-      // Principal logs in: holds highest authority, sees extended oversight, approves govId, AND accesses Teaching + 7-C Class Teacher workspace!
+      // Principal logs in: holds highest authority, sees extended oversight, teaches subjects, but is NOT Class Teacher for any class
       const principal = await staffLogin(app, 'principal@xyraschool.edu', 'Principal@2026', 'PRINCIPAL');
       const prnToken = principal.body.data.token as string;
-      expect(principal.body.data.user.classTeacherOf).toBe('7-C');
+      expect(principal.body.data.user.classTeacherOf).toBeFalsy();
+      expect(principal.body.data.user.assignedSubjectCodes).toContain('LDR-801');
 
+      // Rule: Principal cannot be assigned as HOD
       await request(app)
         .post('/api/v1/staff/principal/assignments')
         .set('Authorization', `Bearer ${prnToken}`)
@@ -782,11 +784,31 @@ describe('XyraTech School Staff & Teacher Portal API', () => {
         })
         .expect(400);
 
-      const prnCt = await request(app)
-        .get('/api/v1/staff/teacher/class-teacher/workspace')
-        .set('Authorization', `Bearer ${prnToken}`);
-      expect(prnCt.status).toBe(200);
-      expect(prnCt.body.data.classSectionId).toBe('7-C');
+      // Rule: Principal cannot be assigned as Class Teacher for any class
+      const prnAsCt = await request(app)
+        .post('/api/v1/staff/principal/assignments')
+        .set('Authorization', `Bearer ${prnToken}`)
+        .send({
+          employeeId: 'EMP-PRN-001',
+          assignmentType: 'CLASS_TEACHER',
+          classSectionId: '7-C',
+          academicYearId: 'AY-2026-27',
+        });
+      expect(prnAsCt.status).toBe(400);
+      expect(prnAsCt.body.code).toBe('PRINCIPAL_CANNOT_BE_CLASS_TEACHER');
+
+      // Rule: Principal MAY take classes for particular subjects
+      const prnAsSubject = await request(app)
+        .post('/api/v1/staff/principal/assignments')
+        .set('Authorization', `Bearer ${prnToken}`)
+        .send({
+          employeeId: 'EMP-PRN-001',
+          assignmentType: 'SUBJECT_TEACHER',
+          classSectionId: '8-B',
+          subjectCode: 'LDR-801',
+          academicYearId: 'AY-2026-27',
+        });
+      expect(prnAsSubject.status).toBe(201);
 
       const extOverview = await request(app)
         .get('/api/v1/staff/principal/extended-overview')

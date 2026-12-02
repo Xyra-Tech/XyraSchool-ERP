@@ -13,7 +13,7 @@ import {
 import { MenuBookOutlined as SubjectIcon } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { usePortal } from '../../app/providers/PortalProvider';
-import { ErrorState, LoadingState } from '@xyratech/shared-ui';
+import { EmptyState, ErrorState, LoadingState } from '@xyratech/shared-ui';
 
 export const SubjectsPage: React.FC = () => {
   const navigate = useNavigate();
@@ -21,7 +21,14 @@ export const SubjectsPage: React.FC = () => {
 
   if (bundleLoading && !bundle) return <LoadingState lines={3} />;
   if (bundleError) return <ErrorState message={bundleError} onRetry={refreshBundle} />;
-  if (!bundle) return null;
+  if (!bundle) {
+    return (
+      <EmptyState
+        title="No Subjects Enrolled"
+        description="No academic subjects are currently enrolled for this student."
+      />
+    );
+  }
 
   const { student } = bundle;
 

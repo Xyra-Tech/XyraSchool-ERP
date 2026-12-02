@@ -3,7 +3,7 @@ import { Button } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 import { usePortal } from '../../app/providers/PortalProvider';
 import { computeAttendanceStats } from '@xyratech/shared-utils/portalDataset';
-import { ErrorState, LoadingState } from '@xyratech/shared-ui';
+import { EmptyState, ErrorState, LoadingState } from '@xyratech/shared-ui';
 import { CentralStudentProfile } from '@xyratech/shared-ui';
 
 export const StudentProfileViewPage: React.FC = () => {
@@ -12,7 +12,14 @@ export const StudentProfileViewPage: React.FC = () => {
 
   if (bundleLoading && !bundle) return <LoadingState lines={4} />;
   if (bundleError) return <ErrorState message={bundleError} onRetry={refreshBundle} />;
-  if (!user || !bundle) return null;
+  if (!user || !bundle) {
+    return (
+      <EmptyState
+        title="No Student Profile Linked"
+        description="No enrolled student profile is currently linked to your portal account."
+      />
+    );
+  }
 
   const isParent = user.role === 'PARENT';
   const att = computeAttendanceStats(bundle.attendance, bundle.student.academicYear);

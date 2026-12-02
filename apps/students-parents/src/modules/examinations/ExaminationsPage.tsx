@@ -47,7 +47,14 @@ export const ExaminationsPage: React.FC<{
 
   if (bundleLoading && !bundle) return <LoadingState lines={3} />;
   if (bundleError) return <ErrorState message={bundleError} onRetry={refreshBundle} />;
-  if (!bundle) return null;
+  if (!bundle) {
+    return (
+      <EmptyState
+        title="No Examination Results Published"
+        description="No examination schedules or published results found for this account yet."
+      />
+    );
+  }
 
   if (exams.length === 0) {
     return (

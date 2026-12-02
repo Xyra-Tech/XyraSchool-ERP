@@ -7,6 +7,12 @@ import cors from 'cors';
 import crypto from 'node:crypto';
 import { z } from 'zod';
 import {
+  findCachedSession,
+  loadCachedSessions,
+  removeCachedSession,
+  saveCachedSession,
+} from './services/sessionCache';
+import {
   buildChildSummary,
   createInitialEvents,
   createInitialNotifications,
@@ -17,6 +23,7 @@ import {
 } from '@xyratech/shared-utils/portalDataset';
 import {
   buildInitialTeacherExams,
+  CLASS_SECTION_CONFIGS,
   createCentralStudentRegistry,
   createDefaultTeacherTimetables,
   createInitialClassAttendance,
@@ -181,6 +188,16 @@ export interface PortalStateStore {
   substituteAssignments: SubstituteAssignmentRecord[];
 }
 
+/**
+ * The sample school records (students, attendance, exams, payroll, events, ...)
+ * exist only for demos. They are opt-in via SEED_DEMO_DATA=true; by default the
+ * backend starts with login accounts only and every record collection empty.
+ */
+export function isDemoDataEnabled(): boolean {
+  if (process.env.NODE_ENV === 'test') return true;
+  return process.env.SEED_DEMO_DATA === 'true';
+}
+
 export function createPortalStateStore(): PortalStateStore {
   const students = createCentralStudentRegistry();
   const initialAssignments = createInitialTeacherAssignments(students);
@@ -200,16 +217,16 @@ export function createPortalStateStore(): PortalStateStore {
     });
   }
 
-  return {
+  const store: PortalStateStore = {
     accounts: createInitialPortalAccounts(),
     students,
     events: createInitialEvents(),
     announcements: createInitialStaffAnnouncements(),
     notifications: createInitialNotifications(),
-    sessions: new Map(),
+    sessions: loadCachedSessions('portal'),
     resetChallenges: new Map(),
     staffAccounts,
-    staffSessions: new Map(),
+    staffSessions: loadCachedSessions('staff'),
     teacherSubjects: createInitialTeacherSubjects(),
     teacherTimetables,
     classAttendance: createInitialClassAttendance(students),
@@ -245,6 +262,71 @@ export function createPortalStateStore(): PortalStateStore {
     timetableVersions: initialTt.versions,
     periodSwapRequests: initialTt.swapRequests,
     substituteAssignments: initialTt.substitutes,
+  };
+
+  if (isDemoDataEnabled()) {
+    return store;
+  }
+
+  // Default: login-only for testing. Keep sign-in accounts, drop every seeded dummy record.
+  CLASS_SECTION_CONFIGS.length = 0;
+
+  return {
+    ...store,
+    accounts: store.accounts.map((a) => ({
+      ...a,
+      user: {
+        ...a.user,
+        linkedStudentIds: [],
+      },
+    })),
+    staffAccounts: store.staffAccounts.map((a) => ({
+      ...a,
+      user: {
+        ...a.user,
+        assignedClassSections: [],
+        assignedSubjectCodes: [],
+        classTeacherOf: undefined,
+      },
+    })),
+    students: {},
+    events: [],
+    announcements: [],
+    notifications: [],
+    teacherSubjects: [],
+    teacherTimetables: {},
+    classAttendance: [],
+    correctionRequests: [],
+    teacherAssignments: [],
+    teacherSubmissions: [],
+    teacherExams: [],
+    teacherResources: [],
+    teacherNotifications: [],
+    teacherCommunications: [],
+    teacherActivities: [],
+    staffAssignments: [],
+    lessonPlans: [],
+    staffLeaveRequests: [],
+    teacherSelfAttendance: [],
+    studentRemarks: [],
+    disciplineRecommendations: [],
+    auditLogs: [],
+    academicYears: createInitialAcademicYears(),
+    classSections: [],
+    governanceApprovals: [],
+    transportRoutes: [],
+    libraryCatalog: [],
+    certificates: [],
+    salaryStructures: [],
+    recruitments: [],
+    payrollRuns: [],
+    payslips: [],
+    otherStaffDuties: [],
+    otherStaffWorkReports: [],
+    designationLogs: [],
+    timetableVersions: [],
+    periodSwapRequests: [],
+    substituteAssignments: [],
   };
 }
 
@@ -319,9 +401,19 @@ export function createPortalApp(store: PortalStateStore = createPortalStateStore
     }
 
     const token = header.slice('Bearer '.length).trim();
-    const session = store.sessions.get(token);
+    let session = store.sessions.get(token);
+    if (!session) {
+      const cached = findCachedSession('portal', token);
+      if (cached) {
+        store.sessions.set(token, cached as any);
+        session = store.sessions.get(token);
+      }
+    }
     if (!session || session.expiresAt < new Date()) {
-      if (session) store.sessions.delete(token);
+      if (session) {
+        store.sessions.delete(token);
+        removeCachedSession('portal', token);
+      }
       res.status(401).json({ success: false, message: 'Session expired or invalid' });
       return;
     }
@@ -383,9 +475,9 @@ export function createPortalApp(store: PortalStateStore = createPortalStateStore
     return record;
   };
 
-  // Health
-  app.get('/api/v1/portal/health', (_req, res) => {
-    res.json({ success: true, status: 'ok', service: 'xyratech-portal-api' });
+  // Health (also answers the bare root so the API is readable in a browser)
+  app.get(['/', '/health', '/api/v1/portal/health'], (_req, res) => {
+    res.json({ success: true, status: 'ok', service: 'xyratech-portal-api', api: '/api/v1/portal' });
   });
 
   // Auth: Unified Login (no pre-login role selection)
@@ -419,6 +511,7 @@ export function createPortalApp(store: PortalStateStore = createPortalStateStore
       role: account.user.role,
       expiresAt,
     });
+    saveCachedSession('portal', token, { userId: account.user.id, role: account.user.role, expiresAt });
 
     res.json({
       success: true,
@@ -440,6 +533,7 @@ export function createPortalApp(store: PortalStateStore = createPortalStateStore
   app.post('/api/v1/portal/auth/logout', requirePortalAuth, (req, res) => {
     if (req.portalToken) {
       store.sessions.delete(req.portalToken);
+      removeCachedSession('portal', req.portalToken);
     }
     res.json({ success: true, message: 'Signed out cleanly' });
   });

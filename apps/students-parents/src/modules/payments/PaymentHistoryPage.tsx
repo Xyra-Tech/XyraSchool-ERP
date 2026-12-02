@@ -22,6 +22,7 @@ import { formatCurrencyINR, formatShortDate } from '@xyratech/shared-utils/porta
 import { FeePaymentRecord } from '@xyratech/shared-types/portal';
 import {
   AccessDeniedState,
+  EmptyState,
   ErrorState,
   LoadingState,
   PortalDataTable,
@@ -44,7 +45,14 @@ export const PaymentHistoryPage: React.FC = () => {
 
   if (bundleLoading && !bundle) return <LoadingState lines={3} />;
   if (bundleError) return <ErrorState message={bundleError} onRetry={refreshBundle} />;
-  if (!bundle || !bundle.fees) return null;
+  if (!bundle || !bundle.fees) {
+    return (
+      <EmptyState
+        title="No Payment History Available"
+        description="No verified payment records are associated with this account yet."
+      />
+    );
+  }
 
   const { fees, student } = bundle;
   const cur = fees.currencySymbol;

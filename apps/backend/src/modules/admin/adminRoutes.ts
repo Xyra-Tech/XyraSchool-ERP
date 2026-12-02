@@ -12,6 +12,7 @@ import {
   buildPrincipalExtendedOverview,
 } from '@xyratech/shared-utils/adminEngine';
 import { InternalPortalAccount, InternalStudentRecord } from '@xyratech/shared-utils/portalDataset';
+import { StudentFeeSummary } from '@xyratech/shared-types/portal';
 import {
   buildAssignedClassSummaries,
   CLASS_SECTION_CONFIGS,
@@ -37,6 +38,59 @@ import {
 } from '@xyratech/shared-types/staff';
 import type { PortalStateStore } from '../../app';
 import { recordAudit } from '../hod/hodRoutes';
+
+// Keep the parent-facing fee breakdown and instalment schedule in sync whenever the
+// ledger totals change, otherwise the portal shows contradictory pending amounts.
+function allocateFeePayment(fees: StudentFeeSummary, amount: number) {
+  let remaining = amount;
+  for (const item of fees.feeStructure) {
+    const outstanding = Math.max(0, item.annualAmount - item.paidAmount);
+    const applied = Math.min(outstanding, remaining);
+    if (applied > 0) {
+      item.paidAmount += applied;
+      remaining -= applied;
+    }
+    item.pendingAmount = Math.max(0, item.annualAmount - item.paidAmount);
+    item.status = item.pendingAmount === 0 ? 'Paid' : item.paidAmount > 0 ? 'Partial' : 'Pending';
+  }
+
+  remaining = amount;
+  for (const inst of fees.installments) {
+    const outstanding = Math.max(0, inst.amount - inst.paidAmount);
+    const applied = Math.min(outstanding, remaining);
+    if (applied > 0) {
+      inst.paidAmount += applied;
+      remaining -= applied;
+    }
+    inst.status = inst.paidAmount >= inst.amount ? 'Paid' : 'Due';
+  }
+
+  if (fees.pendingBalance <= 0) delete fees.nextDueDate;
+}
+
+function applyFeeConcessionToBreakdown(fees: StudentFeeSummary, amount: number) {
+  let remaining = amount;
+  for (let i = fees.feeStructure.length - 1; i >= 0 && remaining > 0; i -= 1) {
+    const item = fees.feeStructure[i];
+    const applied = Math.min(item.pendingAmount, remaining);
+    if (applied > 0) {
+      item.annualAmount -= applied;
+      item.pendingAmount -= applied;
+      remaining -= applied;
+      item.status = item.pendingAmount === 0 ? 'Paid' : item.paidAmount > 0 ? 'Partial' : 'Pending';
+    }
+  }
+  for (let i = fees.installments.length - 1; i >= 0 && remaining > 0; i -= 1) {
+    const inst = fees.installments[i];
+    const applied = Math.min(Math.max(0, inst.amount - inst.paidAmount), remaining);
+    if (applied > 0) {
+      inst.amount -= applied;
+      remaining -= applied;
+      inst.status = inst.paidAmount >= inst.amount ? 'Paid' : 'Due';
+    }
+  }
+  if (fees.pendingBalance <= 0) delete fees.nextDueDate;
+}
 
 const CreateManagedAccountSchema = z.object({
   accountKind: z.enum(['STAFF', 'STUDENT', 'PARENT']),
@@ -769,53 +823,77 @@ export function registerAdminAndPrincipalOpsRoutes(
       const createdLogins: string[] = [];
       if (d.createLogins) {
         const stuPortalUsername = `stu.${studentId.toLowerCase()}`;
-        store.accounts.unshift({
-          password: 'Student@2026',
-          user: {
-            id: `STU-USR-${nextNum}`,
-            role: 'STUDENT',
-            fullName,
-            email: stuEmail,
-            mobile: d.fatherPhone,
-            username: stuPortalUsername,
-            linkedStudentIds: [studentId],
-            relationship: 'Student',
-            schoolName: actor.schoolName,
-            schoolCode: actor.schoolCode,
-            preferences: {
-              emailNotifications: true,
-              smsAlerts: false,
-              assignmentReminders: true,
-              feeReminders: false,
+        const existingStudent = store.accounts.find(
+          (a) =>
+            a.user.email.toLowerCase() === stuEmail.toLowerCase() ||
+            a.user.username.toLowerCase() === stuEmail.toLowerCase()
+        );
+        if (existingStudent) {
+          if (!existingStudent.user.linkedStudentIds.includes(studentId)) {
+            existingStudent.user.linkedStudentIds.push(studentId);
+          }
+          createdLogins.push(`Student (Linked to Existing): ${existingStudent.user.email}`);
+        } else {
+          store.accounts.unshift({
+            password: 'Student@2026',
+            user: {
+              id: `STU-USR-${nextNum}`,
+              role: 'STUDENT',
+              fullName,
+              email: stuEmail,
+              mobile: d.fatherPhone,
+              username: stuPortalUsername,
+              linkedStudentIds: [studentId],
+              relationship: 'Student',
+              schoolName: actor.schoolName,
+              schoolCode: actor.schoolCode,
+              preferences: {
+                emailNotifications: true,
+                smsAlerts: false,
+                assignmentReminders: true,
+                feeReminders: false,
+              },
             },
-          },
-        });
-        createdLogins.push(`Student: ${stuEmail} / Student@2026`);
+          });
+          createdLogins.push(`Student: ${stuEmail} / Student@2026`);
+        }
 
         const parentEmail =
-          d.parentEmail || `parent.${studentId.toLowerCase()}@xyraschool.edu`;
-        store.accounts.unshift({
-          password: 'Parent@2026',
-          user: {
-            id: `PAR-USR-${nextNum}`,
-            role: 'PARENT',
-            fullName: d.fatherName,
-            email: parentEmail,
-            mobile: d.fatherPhone,
-            username: `par.${studentId.toLowerCase()}`,
-            linkedStudentIds: [studentId],
-            relationship: 'Father & Guardian',
-            schoolName: actor.schoolName,
-            schoolCode: actor.schoolCode,
-            preferences: {
-              emailNotifications: true,
-              smsAlerts: true,
-              assignmentReminders: true,
-              feeReminders: true,
+          (d.parentEmail || `parent.${studentId.toLowerCase()}@xyraschool.edu`).trim().toLowerCase();
+        const existingParent = store.accounts.find(
+          (a) =>
+            a.user.email.toLowerCase() === parentEmail ||
+            a.user.username.toLowerCase() === parentEmail
+        );
+        if (existingParent) {
+          if (!existingParent.user.linkedStudentIds.includes(studentId)) {
+            existingParent.user.linkedStudentIds.push(studentId);
+          }
+          createdLogins.push(`Parent (Linked to Existing): ${existingParent.user.email}`);
+        } else {
+          store.accounts.unshift({
+            password: 'Parent@2026',
+            user: {
+              id: `PAR-USR-${nextNum}`,
+              role: 'PARENT',
+              fullName: d.fatherName,
+              email: parentEmail,
+              mobile: d.fatherPhone,
+              username: `par.${studentId.toLowerCase()}`,
+              linkedStudentIds: [studentId],
+              relationship: 'Father & Guardian',
+              schoolName: actor.schoolName,
+              schoolCode: actor.schoolCode,
+              preferences: {
+                emailNotifications: true,
+                smsAlerts: true,
+                assignmentReminders: true,
+                feeReminders: true,
+              },
             },
-          },
-        });
-        createdLogins.push(`Parent: ${parentEmail} / Parent@2026`);
+          });
+          createdLogins.push(`Parent: ${parentEmail} / Parent@2026`);
+        }
       }
 
       recordAudit(store, actor, {
@@ -924,6 +1002,16 @@ export function registerAdminAndPrincipalOpsRoutes(
           success: false,
           code: 'PRINCIPAL_CANNOT_BE_HOD',
           message: 'Principal retains highest authority and cannot be assigned as HOD through the HOD role.',
+        });
+        return;
+      }
+
+      // Rule: Principal must not be Class Teacher for any class (Principal may only take classes as Subject Teacher)
+      if (targetAcc.user.role === 'PRINCIPAL' && d.assignmentType === 'CLASS_TEACHER') {
+        res.status(400).json({
+          success: false,
+          code: 'PRINCIPAL_CANNOT_BE_CLASS_TEACHER',
+          message: 'Principal retains highest academic oversight and cannot be assigned as Class Teacher for any class. Principal may only take classes as a Subject Teacher.',
         });
         return;
       }
@@ -1218,6 +1306,11 @@ export function registerAdminAndPrincipalOpsRoutes(
       const receiptNumber = `RCPT-2026-${Math.floor(1000 + Math.random() * 8999)}`;
       stu.fees.paidFees += amt;
       stu.fees.pendingBalance = Math.max(0, stu.fees.totalFees - stu.fees.paidFees);
+      allocateFeePayment(stu.fees, amt);
+      const transportFee = stu.fees.feeStructure.find((item) => item.category.startsWith('Transport'));
+      if (stu.transport?.enrolled && transportFee) {
+        stu.transport.feeStatus = transportFee.pendingAmount === 0 ? 'Paid' : 'Pending';
+      }
       stu.fees.payments.unshift({
         id: `pay-${Date.now()}`,
         transactionId: `TXN-${Date.now()}`,
@@ -1292,6 +1385,7 @@ export function registerAdminAndPrincipalOpsRoutes(
 
       stu.fees.totalFees = Math.max(stu.fees.paidFees, stu.fees.totalFees - parsed.data.amount);
       stu.fees.pendingBalance = Math.max(0, stu.fees.totalFees - stu.fees.paidFees);
+      applyFeeConcessionToBreakdown(stu.fees, parsed.data.amount);
       recordAudit(store, actor, {
         category: 'Student Record',
         action: 'APPLIED_FEE_CONCESSION',
@@ -1467,6 +1561,7 @@ export function registerAdminAndPrincipalOpsRoutes(
         if (stu && amt > 0) {
           stu.fees.totalFees = Math.max(stu.fees.paidFees, stu.fees.totalFees - amt);
           stu.fees.pendingBalance = Math.max(0, stu.fees.totalFees - stu.fees.paidFees);
+          applyFeeConcessionToBreakdown(stu.fees, amt);
         }
       } else if (item.requestType === 'SENSITIVE_ACCOUNT') {
         const accId = String(item.payload.staffAccountId || '');

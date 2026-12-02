@@ -8,9 +8,13 @@
     "dev:backend": "pnpm --filter @xyratech/backend dev",
     "dev:school": "pnpm --filter @xyratech/school-management dev",
     "dev:portal": "pnpm --filter @xyratech/students-parents dev",
+    "dev:platform": "pnpm --filter @xyratech/backend platform:dev",
+    "dev:superadmin": "pnpm --filter @xyratech/super-admin dev",
+    "db:platform:migrate": "pnpm --filter @xyratech/backend platform:migrate",
+    "db:platform:seed": "pnpm --filter @xyratech/backend platform:seed",
     "test": "pnpm --filter @xyratech/backend test",
     "typecheck": "pnpm -r exec tsc --noEmit",
-    "build": "pnpm typecheck && pnpm --filter @xyratech/school-management build && pnpm --filter @xyratech/students-parents build"
+    "build": "pnpm typecheck && pnpm --filter @xyratech/school-management build && pnpm --filter @xyratech/students-parents build && pnpm --filter @xyratech/super-admin build"
   },
   "devDependencies": {
     "typescript": "^5.7.3"

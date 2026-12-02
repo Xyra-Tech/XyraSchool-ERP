@@ -61,7 +61,14 @@ export const HomeworkPage: React.FC = () => {
 
   if (bundleLoading && !bundle) return <LoadingState lines={3} />;
   if (bundleError) return <ErrorState message={bundleError} onRetry={refreshBundle} />;
-  if (!bundle) return null;
+  if (!bundle) {
+    return (
+      <EmptyState
+        title="No Homework Assigned"
+        description="No assignments or homework tasks found for this student account yet."
+      />
+    );
+  }
 
   const handleDownloadAttachment = (fileName: string) => {
     const blob = new Blob(
