@@ -5,6 +5,7 @@ import { withAdminDb } from '../db';
 import { ApiError, asyncHandler } from '../errors';
 import { SchoolCreateSchema, SchoolUpdateSchema } from '../schemas';
 import { randomToken, sha256 } from '../security';
+import { getSchoolBrandingAndEntitlements } from '../../../services/entitlementService';
 
 export const schoolsRouter = Router();
 schoolsRouter.use(requireAuth);
@@ -474,7 +475,7 @@ schoolsRouter.post(
             : null;
 
     if (!permission) {
-      res.status(404).json({ success: false, code: 'NOT_FOUND', message: 'Unknown school action' });
+      next('route');
       return;
     }
     requirePermission(permission)(req, res, next);
@@ -619,5 +620,250 @@ schoolsRouter.post(
     });
 
     res.status(201).json({ success: true, data: invitation });
+  })
+);
+
+// School Entitlements, Overrides, Invoices & Subscription Lifecycle
+schoolsRouter.get(
+  '/:schoolId/entitlements',
+  requirePermission('platform.schools.view'),
+  asyncHandler(async (req, res) => {
+    const schoolId = String(req.params.schoolId);
+    const bundle = await getSchoolBrandingAndEntitlements(schoolId);
+    if (!bundle) throw new ApiError(404, 'School not found', 'SCHOOL_NOT_FOUND');
+
+    const extra = await withAdminDb(req.platformAdmin!.id, async (client) => {
+      const [catalogRes, ovrRes, invRes, payRes, evtRes] = await Promise.all([
+        client.query(`select key, name, description, category, depends_on, is_available from feature_catalog order by category, name`),
+        client.query(`select * from school_feature_overrides where school_id = $1 order by updated_at desc`, [schoolId]),
+        client.query(`select * from subscription_invoices where school_id = $1 order by created_at desc limit 50`, [schoolId]),
+        client.query(`select * from subscription_payments where school_id = $1 order by paid_at desc limit 50`, [schoolId]),
+        client.query(`select * from subscription_events where school_id = $1 order by created_at desc limit 50`, [schoolId]),
+      ]);
+      return {
+        catalog: catalogRes.rows,
+        overrides: ovrRes.rows,
+        invoices: invRes.rows,
+        payments: payRes.rows,
+        events: evtRes.rows,
+      };
+    });
+
+    res.json({ success: true, data: { ...bundle, ...extra } });
+  })
+);
+
+schoolsRouter.put(
+  '/:schoolId/branding',
+  requirePermission('platform.schools.update'),
+  asyncHandler(async (req, res) => {
+    const admin = req.platformAdmin!;
+    const schoolId = String(req.params.schoolId);
+    const { displayName, logoUrl, profileImageUrl, primaryColor, secondaryColor, tagline, description } = req.body || {};
+
+    await withAdminDb(admin.id, async (client) => {
+      await client.query(
+        `update schools
+         set display_name = coalesce($2, display_name),
+             logo_url = coalesce($3, logo_url),
+             profile_image_url = coalesce($4, profile_image_url),
+             primary_color = coalesce($5, primary_color),
+             secondary_color = coalesce($6, secondary_color),
+             tagline = coalesce($7, tagline),
+             description = coalesce($8, description),
+             updated_at = now()
+         where id = $1`,
+        [schoolId, displayName || null, logoUrl || null, profileImageUrl || null, primaryColor || null, secondaryColor || null, tagline || null, description || null]
+      );
+      await writeAudit(client, {
+        actorId: admin.id,
+        actorEmail: admin.email,
+        actorRole: admin.roles[0] || 'SUPER_ADMIN',
+        schoolId,
+        action: 'SCHOOL_BRANDING_UPDATED',
+        targetType: 'school',
+        targetId: schoolId,
+        metadata: { displayName, primaryColor, secondaryColor },
+      });
+    });
+
+    const updated = await getSchoolBrandingAndEntitlements(schoolId);
+    res.json({ success: true, data: updated });
+  })
+);
+
+schoolsRouter.put(
+  '/:schoolId/overrides',
+  requirePermission('platform.schools.update'),
+  asyncHandler(async (req, res) => {
+    const admin = req.platformAdmin!;
+    const schoolId = String(req.params.schoolId);
+    const { featureKey, enabled, expiresAt, reason } = req.body || {};
+    if (!featureKey || typeof enabled !== 'boolean') {
+      throw new ApiError(422, 'featureKey and enabled (boolean) are required', 'VALIDATION_ERROR');
+    }
+
+    await withAdminDb(admin.id, async (client) => {
+      await client.query(
+        `insert into school_feature_overrides (school_id, feature_key, enabled, expires_at, reason, updated_by)
+         values ($1, $2, $3, $4::timestamptz, $5, $6)
+         on conflict (school_id, feature_key) do update
+           set enabled = excluded.enabled, expires_at = excluded.expires_at, reason = excluded.reason,
+               updated_by = excluded.updated_by, updated_at = now()`,
+        [schoolId, featureKey, enabled, expiresAt || null, reason || null, admin.email]
+      );
+      await client.query(
+        `insert into subscription_events (school_id, event_type, actor_email, details)
+         values ($1, 'FEATURE_OVERRIDE', $2, $3::jsonb)`,
+        [schoolId, admin.email, JSON.stringify({ featureKey, enabled, expiresAt, reason })]
+      );
+      await writeAudit(client, {
+        actorId: admin.id,
+        actorEmail: admin.email,
+        actorRole: admin.roles[0] || 'SUPER_ADMIN',
+        schoolId,
+        action: 'SCHOOL_FEATURE_OVERRIDE',
+        targetType: 'feature_override',
+        targetId: featureKey,
+        metadata: { enabled, expiresAt, reason },
+      });
+    });
+
+    const bundle = await getSchoolBrandingAndEntitlements(schoolId);
+    res.json({ success: true, data: bundle });
+  })
+);
+
+schoolsRouter.patch(
+  '/:schoolId/subscription',
+  requirePermission('platform.schools.update'),
+  asyncHandler(async (req, res) => {
+    const admin = req.platformAdmin!;
+    const schoolId = String(req.params.schoolId);
+    const {
+      planCode,
+      status,
+      paymentStatus,
+      trialEndsAt,
+      graceEndsAt,
+      renewalDate,
+      discountPct,
+      customStudentLimit,
+      customStaffLimit,
+    } = req.body || {};
+
+    await withAdminDb(admin.id, async (client) => {
+      if (planCode) {
+        await client.query(`update schools set plan_code = $2, updated_at = now() where id = $1`, [schoolId, planCode]);
+      }
+      await client.query(
+        `update subscriptions
+         set plan_code = coalesce($2, plan_code),
+             status = coalesce($3, status),
+             payment_status = coalesce($4, payment_status),
+             trial_ends_at = coalesce($5::timestamptz, trial_ends_at),
+             grace_ends_at = coalesce($6::timestamptz, grace_ends_at),
+             renewal_date = coalesce($7::timestamptz, renewal_date),
+             discount_pct = coalesce($8, discount_pct),
+             custom_student_limit = coalesce($9, custom_student_limit),
+             custom_staff_limit = coalesce($10, custom_staff_limit),
+             updated_at = now()
+         where school_id = $1`,
+        [
+          schoolId,
+          planCode || null,
+          status || null,
+          paymentStatus || null,
+          trialEndsAt || null,
+          graceEndsAt || null,
+          renewalDate || null,
+          typeof discountPct === 'number' ? discountPct : null,
+          typeof customStudentLimit === 'number' ? customStudentLimit : null,
+          typeof customStaffLimit === 'number' ? customStaffLimit : null,
+        ]
+      );
+      await client.query(
+        `insert into subscription_events (school_id, event_type, actor_email, details)
+         values ($1, 'SUBSCRIPTION_UPDATED', $2, $3::jsonb)`,
+        [schoolId, admin.email, JSON.stringify({ planCode, status, paymentStatus, discountPct })]
+      );
+      await writeAudit(client, {
+        actorId: admin.id,
+        actorEmail: admin.email,
+        actorRole: admin.roles[0] || 'SUPER_ADMIN',
+        schoolId,
+        action: 'SCHOOL_SUBSCRIPTION_UPDATED',
+        targetType: 'subscription',
+        targetId: schoolId,
+        metadata: { planCode, status, paymentStatus, discountPct },
+      });
+    });
+
+    const bundle = await getSchoolBrandingAndEntitlements(schoolId);
+    res.json({ success: true, data: bundle });
+  })
+);
+
+schoolsRouter.post(
+  '/:schoolId/invoices',
+  requirePermission('platform.schools.update'),
+  asyncHandler(async (req, res) => {
+    const admin = req.platformAdmin!;
+    const schoolId = String(req.params.schoolId);
+    const { planCode, amount, discountAmount = 0, dueDate } = req.body || {};
+    if (!planCode || typeof amount !== 'number' || !dueDate) {
+      throw new ApiError(422, 'planCode, amount, and dueDate are required', 'VALIDATION_ERROR');
+    }
+    const netAmount = Math.max(0, amount - discountAmount);
+    const invoiceNumber = `INV-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`;
+
+    const inv = await withAdminDb(admin.id, async (client) => {
+      const ins = await client.query(
+        `insert into subscription_invoices (school_id, invoice_number, plan_code, amount, discount_amount, net_amount, due_date)
+         values ($1, $2, $3, $4, $5, $6, $7::date) returning *`,
+        [schoolId, invoiceNumber, planCode, amount, discountAmount, netAmount, dueDate]
+      );
+      return ins.rows[0];
+    });
+    res.status(201).json({ success: true, data: inv });
+  })
+);
+
+schoolsRouter.post(
+  '/:schoolId/payments',
+  requirePermission('platform.schools.update'),
+  asyncHandler(async (req, res) => {
+    const admin = req.platformAdmin!;
+    const schoolId = String(req.params.schoolId);
+    const { invoiceId, amount, provider = 'MANUAL', providerTxId, idempotencyKey } = req.body || {};
+    if (typeof amount !== 'number' || !idempotencyKey) {
+      throw new ApiError(422, 'amount and idempotencyKey are required', 'VALIDATION_ERROR');
+    }
+
+    const payment = await withAdminDb(admin.id, async (client) => {
+      const dup = await client.query(
+        `select * from subscription_payments where idempotency_key = $1`,
+        [idempotencyKey]
+      );
+      if (dup.rows[0]) return dup.rows[0];
+
+      const ins = await client.query(
+        `insert into subscription_payments (school_id, invoice_id, amount, provider, provider_tx_id, idempotency_key, recorded_by)
+         values ($1, $2, $3, $4, $5, $6, $7) returning *`,
+        [schoolId, invoiceId || null, amount, provider, providerTxId || null, idempotencyKey, admin.email]
+      );
+      if (invoiceId) {
+        await client.query(
+          `update subscription_invoices set status = 'PAID', paid_at = now() where id = $1 and school_id = $2`,
+          [invoiceId, schoolId]
+        );
+      }
+      await client.query(
+        `update subscriptions set status = 'ACTIVE', payment_status = 'PAID', updated_at = now() where school_id = $1`,
+        [schoolId]
+      );
+      return ins.rows[0];
+    });
+    res.status(201).json({ success: true, data: payment });
   })
 );

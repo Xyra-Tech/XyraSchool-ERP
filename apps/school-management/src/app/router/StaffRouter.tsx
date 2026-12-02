@@ -22,6 +22,12 @@ const PrincipalApprovalsPage = React.lazy(async () => ({
 const PrincipalOversightPage = React.lazy(async () => ({
   default: (await import('../../modules/principal')).PrincipalOversightPage,
 }));
+const MyWorkPage = React.lazy(async () => ({
+  default: (await import('../../modules/workflow/MyWorkPage')).MyWorkPage,
+}));
+const AdmissionsCrmPage = React.lazy(async () => ({
+  default: (await import('../../modules/admissions/AdmissionsCrmPage')).AdmissionsCrmPage,
+}));
 
 const HodDashboardPage = React.lazy(async () => ({
   default: (await import('../../modules/hod')).HodDashboardPage,
@@ -222,6 +228,7 @@ function renderSharedTeachingChildRoutes() {
       <Route path="events" element={<TeacherEventsPage />} />
       <Route path="resources" element={<TeacherResourcesPage />} />
       <Route path="leave" element={<TeacherLeavePage />} />
+      <Route path="my-work" element={<MyWorkPage />} />
       <Route path="payslips" element={<MyPayslipsPage />} />
       <Route path="profile" element={<TeacherProfilePage />} />
       <Route path="settings" element={<TeacherSettingsPage />} />
@@ -263,6 +270,7 @@ export const StaffRouter: React.FC = () => (
           <Route path="reports" element={<StudentPerformancePage />} />
           <Route path="audit-logs" element={<PrincipalOversightPage tab="audit-logs" />} />
           <Route path="announcements" element={<TeacherAnnouncementsPage />} />
+          <Route path="my-work" element={<MyWorkPage />} />
           <Route path="payslips" element={<MyPayslipsPage />} />
           <Route path="profile" element={<TeacherProfilePage />} />
           <Route path="settings" element={<TeacherSettingsPage />} />
@@ -289,6 +297,7 @@ export const StaffRouter: React.FC = () => (
           <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="dashboard" element={<AdminDashboardPage />} />
           <Route path="accounts" element={<AdminAccountsPage />} />
+          <Route path="admissions" element={<AdmissionsCrmPage />} />
           <Route path="students" element={<AdminStudentsPage />} />
           <Route path="staff" element={<AdminStaffAndAcademicsPage mode="staff" />} />
           <Route path="academics" element={<AdminStaffAndAcademicsPage mode="academics" />} />
@@ -297,6 +306,7 @@ export const StaffRouter: React.FC = () => (
           <Route path="hr" element={<AdminHrAndPayrollPage initialMode="hr" />} />
           <Route path="payroll" element={<AdminHrAndPayrollPage initialMode="payroll" />} />
           <Route path="operations" element={<AdminFeesAndOpsPage mode="operations" />} />
+          <Route path="my-work" element={<MyWorkPage />} />
           <Route path="payslips" element={<MyPayslipsPage />} />
           <Route path="profile" element={<TeacherProfilePage />} />
           <Route path="settings" element={<TeacherSettingsPage />} />
@@ -335,6 +345,7 @@ export const StaffRouter: React.FC = () => (
           <Route path="reports" element={<OtherStaffOperationsPage view="reports" />} />
           <Route path="designation" element={<OtherStaffOperationsPage view="designation" />} />
           <Route path="notifications" element={<TeacherNotificationsPage />} />
+          <Route path="my-work" element={<MyWorkPage />} />
           <Route path="payslips" element={<MyPayslipsPage />} />
           <Route path="profile" element={<TeacherProfilePage />} />
           <Route path="settings" element={<TeacherSettingsPage />} />
@@ -366,6 +377,7 @@ export const StaffRouter: React.FC = () => (
             element={<HodReportsCommunicationPage mode="communication" />}
           />
           <Route path="department/audit-logs" element={<HodAuditLogsPage />} />
+          <Route path="my-work" element={<MyWorkPage />} />
 
           <Route path="teaching">
             <Route index element={<Navigate to="/staff/hod/dashboard" replace />} />

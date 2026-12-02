@@ -66,6 +66,7 @@ interface NavGroup {
     label: string;
     path: string;
     icon: React.ReactElement;
+    featureKey?: string;
   }>;
 }
 
@@ -94,17 +95,17 @@ const PARENT_NAV: NavGroup[] = [
   {
     heading: 'FINANCIAL',
     items: [
-      { label: 'Fees & Payments', path: '/portal/parent/fees', icon: <FeesIcon fontSize="small" /> },
-      { label: 'Payment History', path: '/portal/parent/payment-history', icon: <PaymentHistoryIcon fontSize="small" /> },
+      { label: 'Fees & Payments', path: '/portal/parent/fees', icon: <FeesIcon fontSize="small" />, featureKey: 'finance.fees' },
+      { label: 'Payment History', path: '/portal/parent/payment-history', icon: <PaymentHistoryIcon fontSize="small" />, featureKey: 'finance.fees' },
     ],
   },
   {
     heading: 'SCHOOL',
     items: [
-      { label: 'Transport Information', path: '/portal/parent/transport', icon: <TransportIcon fontSize="small" /> },
+      { label: 'Transport Information', path: '/portal/parent/transport', icon: <TransportIcon fontSize="small" />, featureKey: 'transport.manage' },
       { label: 'School Events', path: '/portal/parent/events', icon: <EventsIcon fontSize="small" /> },
       { label: 'Announcements', path: '/portal/parent/announcements', icon: <AnnouncementsIcon fontSize="small" /> },
-      { label: 'Communication', path: '/portal/parent/communication', icon: <CommunicationIcon fontSize="small" /> },
+      { label: 'Communication', path: '/portal/parent/communication', icon: <CommunicationIcon fontSize="small" />, featureKey: 'communications.manage' },
     ],
   },
   {
@@ -125,7 +126,7 @@ const STUDENT_NAV: NavGroup[] = [
   {
     heading: 'MY LEARNING',
     items: [
-      { label: 'My Timetable', path: '/portal/student/timetable', icon: <TimetableIcon fontSize="small" /> },
+      { label: 'My Timetable', path: '/portal/student/timetable', icon: <TimetableIcon fontSize="small" />, featureKey: 'timetable.manage' },
       { label: 'My Subjects', path: '/portal/student/subjects', icon: <SubjectsIcon fontSize="small" /> },
       { label: 'Homework & Assignments', path: '/portal/student/homework', icon: <HomeworkIcon fontSize="small" /> },
       { label: 'Learning Materials', path: '/portal/student/materials', icon: <ResourcesIcon fontSize="small" /> },
@@ -145,7 +146,7 @@ const STUDENT_NAV: NavGroup[] = [
     items: [
       { label: 'Announcements', path: '/portal/student/announcements', icon: <AnnouncementsIcon fontSize="small" /> },
       { label: 'School Events', path: '/portal/student/events', icon: <EventsIcon fontSize="small" /> },
-      { label: 'Transport Information', path: '/portal/student/transport', icon: <TransportIcon fontSize="small" /> },
+      { label: 'Transport Information', path: '/portal/student/transport', icon: <TransportIcon fontSize="small" />, featureKey: 'transport.manage' },
     ],
   },
   {
@@ -175,8 +176,14 @@ export const PortalShell: React.FC = () => {
     signOut,
     toast,
     closeToast,
+    schoolContext,
+    hasFeature,
   } = usePortal();
   const { t } = useLanguage();
+
+  const brandName = schoolContext?.branding?.displayName || user?.schoolName || 'School Portal';
+  const brandLogo = schoolContext?.branding?.logoUrl || null;
+  const brandColor = schoolContext?.branding?.primaryColor || '#0284c7';
 
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [desktopCollapsed, setDesktopCollapsed] = useState(false);
@@ -185,7 +192,13 @@ export const PortalShell: React.FC = () => {
   const [userMenuAnchor, setUserMenuAnchor] = useState<null | HTMLElement>(null);
 
   const isParent = user?.role === 'PARENT';
-  const navGroups = isParent ? PARENT_NAV : STUDENT_NAV;
+  const rawNavGroups = isParent ? PARENT_NAV : STUDENT_NAV;
+  const navGroups = rawNavGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => !item.featureKey || hasFeature(item.featureKey)),
+    }))
+    .filter((group) => group.items.length > 0);
   const activeNavItem = navGroups
     .flatMap((group) => group.items)
     .filter((item) => location.pathname.startsWith(item.path))
@@ -252,20 +265,25 @@ export const PortalShell: React.FC = () => {
               width: 34,
               height: 34,
               borderRadius: 2,
-              bgcolor: '#0284c7',
+              bgcolor: brandLogo ? 'transparent' : brandColor,
               color: '#ffffff',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               flexShrink: 0,
+              overflow: 'hidden',
             }}
           >
-            <SchoolIcon sx={{ fontSize: 20 }} />
+            {brandLogo ? (
+              <img src={brandLogo} alt={brandName} style={{ width: 34, height: 34, objectFit: 'contain' }} />
+            ) : (
+              <SchoolIcon sx={{ fontSize: 20 }} />
+            )}
           </Box>
           {!collapsed && (
-            <Box>
-              <Typography variant="subtitle2" fontWeight={700} color="#0f172a" lineHeight={1.15}>
-                XyraTech Portal
+            <Box sx={{ minWidth: 0 }}>
+              <Typography variant="subtitle2" fontWeight={700} color="#0f172a" lineHeight={1.15} noWrap>
+                {brandName}
               </Typography>
               <Typography variant="caption" color="#64748b">
                 {isParent ? t('Parent Workspace') : t('Student Workspace')}
@@ -352,6 +370,14 @@ export const PortalShell: React.FC = () => {
           </Box>
         ))}
       </Box>
+
+      {!collapsed && (
+        <Box sx={{ px: 2, py: 1.25, borderTop: '1px solid #f1f5f9', textAlign: 'center' }}>
+          <Typography variant="caption" color="#94a3b8" sx={{ fontSize: '0.68rem' }}>
+            Powered by XyraTech School ERP
+          </Typography>
+        </Box>
+      )}
     </Box>
   );
 
@@ -585,6 +611,11 @@ export const PortalShell: React.FC = () => {
           outline: 'none',
         }}
       >
+        {schoolContext?.warning && (
+          <Alert severity="warning" sx={{ mb: 2 }}>
+            {schoolContext.warning}
+          </Alert>
+        )}
         <React.Suspense
           fallback={
             <Box sx={{ display: 'grid', placeItems: 'center', py: 12 }}>

@@ -36,6 +36,9 @@ interface StaffContextValue {
   notify: (message: string, severity?: 'success' | 'info' | 'warning' | 'error') => void;
   toast: { open: boolean; message: string; severity: 'success' | 'info' | 'warning' | 'error' };
   closeToast: () => void;
+  schoolContext: any | null;
+  hasFeature: (featureKey: string) => boolean;
+  refreshSchoolContext: () => Promise<void>;
 }
 
 const StaffContext = createContext<StaffContextValue | undefined>(undefined);
@@ -43,6 +46,7 @@ const StaffContext = createContext<StaffContextValue | undefined>(undefined);
 export const StaffProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [session, setSession] = useState<StaffAuthSession | null>(() => restoreStaffSession());
   const [authLoading, setAuthLoading] = useState(false);
+  const [schoolContext, setSchoolContext] = useState<any | null>(null);
   const [notifications, setNotifications] = useState<TeacherNotificationItem[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [toast, setToast] = useState<{
@@ -174,6 +178,35 @@ export const StaffProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [notify]
   );
 
+  const refreshSchoolContext = useCallback(async () => {
+    if (!user) {
+      setSchoolContext(null);
+      return;
+    }
+    try {
+      const ctx = await staffApi.getSchoolContext();
+      setSchoolContext(ctx);
+      if (ctx?.branding && typeof document !== 'undefined') {
+        document.documentElement.style.setProperty('--school-primary', ctx.branding.primaryColor || '#0284c7');
+        document.documentElement.style.setProperty('--school-secondary', ctx.branding.secondaryColor || '#0f172a');
+      }
+    } catch {
+      // Non-fatal
+    }
+  }, [user]);
+
+  useEffect(() => {
+    refreshSchoolContext();
+  }, [refreshSchoolContext]);
+
+  const hasFeature = useCallback(
+    (featureKey: string): boolean => {
+      if (!schoolContext?.featureMap) return true;
+      return Boolean(schoolContext.featureMap[featureKey]);
+    },
+    [schoolContext]
+  );
+
   const unreadCount = notifications.filter((n) => !n.isRead).length;
 
   return (
@@ -196,6 +229,9 @@ export const StaffProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         notify,
         toast,
         closeToast,
+        schoolContext,
+        hasFeature,
+        refreshSchoolContext,
       }}
     >
       {children}

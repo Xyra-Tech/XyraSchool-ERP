@@ -14,6 +14,20 @@
     "strict": true,
     "noUnusedLocals": false,
     "noUnusedParameters": false,
-    "noFallthroughCasesInSwitch": true
+    "noFallthroughCasesInSwitch": true,
+    "paths": {
+      "@xyratech/api-client": ["./packages/api-client/src/index.ts"],
+      "@xyratech/api-client/portal": ["./packages/api-client/src/portalApi.ts"],
+      "@xyratech/api-client/staff": ["./packages/api-client/src/staffApi.ts"],
+      "@xyratech/shared-types": ["./packages/shared-types/src/index.ts"],
+      "@xyratech/shared-types/modules": ["./packages/shared-types/src/modules/index.ts"],
+      "@xyratech/shared-types/modules/portal": ["./packages/shared-types/src/modules/portal/index.ts"],
+      "@xyratech/shared-types/modules/staff": ["./packages/shared-types/src/modules/staff/index.ts"],
+      "@xyratech/shared-types/portal": ["./packages/shared-types/src/portal.ts"],
+      "@xyratech/shared-types/staff": ["./packages/shared-types/src/staff.ts"],
+      "@xyratech/shared-ui": ["./packages/shared-ui/src/index.ts"],
+      "@xyratech/shared-utils": ["./packages/shared-utils/src/index.ts"],
+      "@xyratech/shared-utils/*": ["./packages/shared-utils/src/*"]
+    }
   }
 }

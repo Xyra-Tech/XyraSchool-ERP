@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Alert,
   Box,
@@ -47,6 +47,25 @@ export const PortalLoginPage: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [schoolBranding, setSchoolBranding] = useState<{
+    displayName: string;
+    logoUrl: string | null;
+    primaryColor: string;
+    tagline: string | null;
+  } | null>(null);
+
+  useEffect(() => {
+    const schoolCode = new URLSearchParams(window.location.search).get('school');
+    if (!schoolCode) return;
+    fetch(`/api/v1/public/school-branding/${encodeURIComponent(schoolCode)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.branding) setSchoolBranding(data.branding);
+      })
+      .catch(() => {
+        // Fallback silently to default branding
+      });
+  }, []);
 
   // Forgot Password / Account Verification / Reset Dialog State
   const [resetOpen, setResetOpen] = useState(false);
@@ -201,20 +220,25 @@ export const PortalLoginPage: React.FC = () => {
                 width: 40,
                 height: 40,
                 borderRadius: 2,
-                bgcolor: '#0284c7',
+                bgcolor: schoolBranding?.logoUrl ? '#ffffff' : (schoolBranding?.primaryColor || '#0284c7'),
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
+                overflow: 'hidden',
               }}
             >
-              <SchoolIcon sx={{ color: '#ffffff', fontSize: 24 }} />
+              {schoolBranding?.logoUrl ? (
+                <img src={schoolBranding.logoUrl} alt={schoolBranding.displayName} style={{ width: 36, height: 36, objectFit: 'contain' }} />
+              ) : (
+                <SchoolIcon sx={{ color: '#ffffff', fontSize: 24 }} />
+              )}
             </Box>
             <Box>
               <Typography variant="subtitle1" fontWeight={700} lineHeight={1.2}>
-                XYRATECH SCHOOL ERP
+                {schoolBranding?.displayName || 'XYRATECH SCHOOL ERP'}
               </Typography>
               <Typography variant="caption" sx={{ color: '#94a3b8' }}>
-                {t('Connected Family & Student Portal')}
+                {schoolBranding?.tagline || t('Connected Family & Student Portal')}
               </Typography>
             </Box>
           </Box>
@@ -290,7 +314,9 @@ export const PortalLoginPage: React.FC = () => {
           </Box>
 
           <Typography variant="caption" sx={{ color: '#94a3b8' }}>
-            {t('Role-based access control automatically routes parents and students after sign-in.')}
+            {schoolBranding?.displayName
+              ? `${schoolBranding.displayName} • Powered by XyraTech School ERP`
+              : `${t('Role-based access control automatically routes parents and students after sign-in.')} • Powered by XyraTech School ERP`}
           </Typography>
         </Grid>
 

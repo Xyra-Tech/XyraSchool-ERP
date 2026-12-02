@@ -44,6 +44,8 @@ interface PortalContextValue {
   notify: (message: string, severity?: 'success' | 'info' | 'warning' | 'error') => void;
   toast: { open: boolean; message: string; severity: 'success' | 'info' | 'warning' | 'error' };
   closeToast: () => void;
+  schoolContext: any | null;
+  hasFeature: (featureKey: string) => boolean;
 }
 
 const PortalContext = createContext<PortalContextValue | undefined>(undefined);
@@ -57,6 +59,7 @@ export const PortalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [bundleLoading, setBundleLoading] = useState<boolean>(false);
   const [bundleError, setBundleError] = useState<string | null>(null);
   const [notifications, setNotifications] = useState<PortalNotificationItem[]>([]);
+  const [schoolContext, setSchoolContext] = useState<any | null>(null);
   const [toast, setToast] = useState<{
     open: boolean;
     message: string;
@@ -290,6 +293,28 @@ export const PortalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [notify]
   );
 
+  useEffect(() => {
+    if (!user) {
+      setSchoolContext(null);
+      return;
+    }
+    portalApi.getSchoolContext().then((ctx) => {
+      setSchoolContext(ctx);
+      if (ctx?.branding && typeof document !== 'undefined') {
+        document.documentElement.style.setProperty('--school-primary', ctx.branding.primaryColor || '#0284c7');
+        document.documentElement.style.setProperty('--school-secondary', ctx.branding.secondaryColor || '#0f172a');
+      }
+    });
+  }, [user]);
+
+  const hasFeature = useCallback(
+    (featureKey: string): boolean => {
+      if (!schoolContext?.featureMap) return true;
+      return Boolean(schoolContext.featureMap[featureKey]);
+    },
+    [schoolContext]
+  );
+
   const unreadNotificationCount = notifications.filter((n) => !n.isRead).length;
 
   return (
@@ -318,6 +343,8 @@ export const PortalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         notify,
         toast,
         closeToast,
+        schoolContext,
+        hasFeature,
       }}
     >
       {children}

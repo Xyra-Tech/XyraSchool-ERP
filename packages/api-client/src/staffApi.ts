@@ -2532,4 +2532,176 @@ export const staffApi = {
       throwApiError(err, 'Failed to assign substitute teacher');
     }
   },
+
+  // --------------------------------------------------------------------------
+  // Central Workflow Engine & Unified My Work
+  // --------------------------------------------------------------------------
+  async getMyWork(): Promise<{
+    pendingApprovals: any[];
+    delegatedTasks: any[];
+    completedByMe: any[];
+    submittedByMe: any[];
+    returnedToMe: any[];
+    rejectedRequests: any[];
+    allSchoolInstances: any[];
+    definitions: any[];
+    notifications: any[];
+  }> {
+    try {
+      const res = await http.get('/workflow/my-work');
+      return res.data.data;
+    } catch (err) {
+      throwApiError(err, 'Failed to load My Work');
+    }
+  },
+
+  async submitWorkflow(payload: {
+    workflowCode: string;
+    entityType: string;
+    entityId: string;
+    title: string;
+    summary?: string;
+    priority?: 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
+    department?: string;
+    payload?: Record<string, unknown>;
+  }) {
+    try {
+      const res = await http.post('/workflow/instances', payload);
+      return res.data.data;
+    } catch (err) {
+      throwApiError(err, 'Failed to submit workflow request');
+    }
+  },
+
+  async getWorkflowDetail(instanceId: string) {
+    try {
+      const res = await http.get(`/workflow/instances/${encodeURIComponent(instanceId)}`);
+      return res.data.data;
+    } catch (err) {
+      throwApiError(err, 'Failed to load workflow history');
+    }
+  },
+
+  async actOnWorkflowTask(
+    taskId: string,
+    payload: {
+      action: 'APPROVE' | 'REJECT' | 'RETURN' | 'DELEGATE';
+      reason?: string;
+      comment?: string;
+      delegateToUserId?: string;
+    }
+  ) {
+    try {
+      const res = await http.post(`/workflow/tasks/${encodeURIComponent(taskId)}/act`, payload);
+      return res.data.data;
+    } catch (err) {
+      throwApiError(err, 'Failed to process workflow task');
+    }
+  },
+
+  async withdrawWorkflow(instanceId: string, reason?: string) {
+    try {
+      const res = await http.post(`/workflow/instances/${encodeURIComponent(instanceId)}/withdraw`, { reason });
+      return res.data.data;
+    } catch (err) {
+      throwApiError(err, 'Failed to withdraw workflow request');
+    }
+  },
+
+  async resubmitWorkflow(instanceId: string, comment?: string) {
+    try {
+      const res = await http.post(`/workflow/instances/${encodeURIComponent(instanceId)}/resubmit`, { comment });
+      return res.data.data;
+    } catch (err) {
+      throwApiError(err, 'Failed to resubmit workflow request');
+    }
+  },
+
+  // --------------------------------------------------------------------------
+  // Admissions CRM & Student 360 Lifecycle
+  // --------------------------------------------------------------------------
+  async getAdmissionsEnquiries() {
+    try {
+      const res = await http.get('/admissions/enquiries');
+      return res.data.data as { enquiries: any[]; analytics: any };
+    } catch (err) {
+      throwApiError(err, 'Failed to load admissions enquiries');
+    }
+  },
+
+  async createAdmissionsEnquiry(payload: {
+    studentName: string;
+    parentName: string;
+    parentPhone: string;
+    parentEmail?: string;
+    targetClass: string;
+    source: 'ONLINE' | 'WALK_IN' | 'PHONE' | 'WEBSITE' | 'REFERRAL';
+    priority?: 'LOW' | 'MEDIUM' | 'HIGH';
+    counsellorName?: string;
+    nextFollowUpDate?: string;
+    notes?: string;
+    allowDuplicate?: boolean;
+  }) {
+    try {
+      const res = await http.post('/admissions/enquiries', payload);
+      return res.data.data;
+    } catch (err) {
+      throwApiError(err, 'Failed to create enquiry');
+    }
+  },
+
+  async updateAdmissionsEnquiry(id: string, payload: Record<string, unknown>) {
+    try {
+      const res = await http.patch(`/admissions/enquiries/${encodeURIComponent(id)}`, payload);
+      return res.data.data;
+    } catch (err) {
+      throwApiError(err, 'Failed to update enquiry');
+    }
+  },
+
+  async addAdmissionsFollowUp(
+    id: string,
+    payload: { channel: 'CALL' | 'WALK_IN' | 'EMAIL' | 'WHATSAPP' | 'NOTE'; summary: string; outcome?: string; nextDate?: string }
+  ) {
+    try {
+      const res = await http.post(`/admissions/enquiries/${encodeURIComponent(id)}/followups`, payload);
+      return res.data.data;
+    } catch (err) {
+      throwApiError(err, 'Failed to log follow-up');
+    }
+  },
+
+  async convertAdmissionsEnquiry(
+    id: string,
+    payload: { classSectionId: string; gender: 'Male' | 'Female' | 'Other'; dateOfBirth: string; bloodGroup: string; annualFeeAmount: number }
+  ) {
+    try {
+      const res = await http.post(`/admissions/enquiries/${encodeURIComponent(id)}/convert`, payload);
+      return res.data.data;
+    } catch (err) {
+      throwApiError(err, 'Failed to convert applicant');
+    }
+  },
+
+  // --------------------------------------------------------------------------
+  // Dynamic School Branding & Subscription Entitlements
+  // --------------------------------------------------------------------------
+  async getSchoolContext() {
+    try {
+      const res = await http.get('/school-context');
+      return res.data.data;
+    } catch (err) {
+      if (isNetworkUnavailable(err)) return null;
+      throwApiError(err, 'Failed to load school context');
+    }
+  },
+
+  async updateSchoolProfile(payload: Record<string, unknown>) {
+    try {
+      const res = await http.patch('/school-profile', payload);
+      return res.data.data;
+    } catch (err) {
+      throwApiError(err, 'Failed to update school branding');
+    }
+  },
 };

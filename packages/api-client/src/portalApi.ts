@@ -473,4 +473,13 @@ export const portalApi = {
       acc.password = newPassword;
     }
   },
+
+  async getSchoolContext(): Promise<any | null> {
+    try {
+      const res = await http.get('/school-context');
+      return res.data.data;
+    } catch {
+      return null;
+    }
+  },
 };

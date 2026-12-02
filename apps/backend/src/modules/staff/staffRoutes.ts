@@ -8,6 +8,12 @@ import {
   removeCachedSession,
   saveCachedSession,
 } from '../../services/sessionCache';
+import {
+  authenticateDbSchoolUser,
+  resolveDbSchoolSession,
+  revokeDbSchoolSession,
+  saveDbSchoolSession,
+} from '../../services/schoolAuthService';
 import { Express, NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
 import {
@@ -41,12 +47,19 @@ import { registerHodAndWorkspaceRoutes, recordAudit } from '../hod/hodRoutes';
 import { registerAdminAndPrincipalOpsRoutes } from '../admin/adminRoutes';
 import { registerHrAndPayrollRoutes } from '../payroll/payrollRoutes';
 import { registerCentralTimetableRoutes } from '../timetable/timetableRoutes';
+import { registerCentralWorkflowRoutes } from '../workflow/workflowRoutes';
+import { registerAdmissionsAndStudent360Routes } from '../admissions/admissionsRoutes';
+import { registerFinanceAndCurriculumRoutes } from '../finance/financeRoutes';
+import { registerErpOperationsRoutes } from '../operations/erpOperationsRoutes';
+import { getSchoolBrandingAndEntitlements } from '../../services/entitlementService';
+import { ownerQuery } from '../platform/db';
 
 export interface StaffSessionRecord {
   token: string;
   userId: string;
   role: StaffTopRole;
   expiresAt: Date;
+  dbUser?: StaffUser;
 }
 
 declare global {
@@ -193,7 +206,7 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
     );
   };
 
-  const requireStaffAuth = (req: Request, res: Response, next: NextFunction): void => {
+  const requireStaffAuth = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const header = req.headers.authorization;
     if (!header || !header.startsWith('Bearer ')) {
       res.status(401).json({ success: false, message: 'Staff authentication required' });
@@ -209,6 +222,31 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
         session = store.staffSessions.get(token);
       }
     }
+
+    // Also resolve persistent PostgreSQL school_sessions (e.g., Super Admin provisioned school admins)
+    const dbResolved = await resolveDbSchoolSession(token);
+    if (dbResolved?.inactiveReason) {
+      store.staffSessions.delete(token);
+      removeCachedSession('staff', token);
+      res.status(403).json({
+        success: false,
+        code: 'ACCOUNT_SUSPENDED',
+        message: dbResolved.inactiveReason,
+      });
+      return;
+    }
+
+    if (!session && dbResolved?.user) {
+      session = {
+        token,
+        userId: dbResolved.user.id,
+        role: dbResolved.user.role,
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+        dbUser: dbResolved.user,
+      };
+      store.staffSessions.set(token, session);
+    }
+
     if (!session || session.expiresAt < new Date()) {
       if (session) {
         store.staffSessions.delete(token);
@@ -218,13 +256,14 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
       return;
     }
 
-    const account = store.staffAccounts.find((a) => a.user.id === session.userId);
-    if (!account) {
+    const account = store.staffAccounts.find((a) => a.user.id === session!.userId);
+    const activeUser = account?.user || session.dbUser || dbResolved?.user;
+    if (!activeUser) {
       res.status(401).json({ success: false, message: 'Staff account not found' });
       return;
     }
 
-    if (account.user.accountStatus !== 'ACTIVE') {
+    if (activeUser.accountStatus !== 'ACTIVE') {
       res.status(403).json({
         success: false,
         code: 'ACCOUNT_SUSPENDED',
@@ -233,7 +272,7 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
       return;
     }
 
-    req.staffUser = account.user;
+    req.staffUser = activeUser;
     req.staffToken = token;
     next();
   };
@@ -276,7 +315,7 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
   };
 
   // Auth: Shared School Staff Login with Selected Role Verification
-  app.post('/api/v1/staff/auth/login', (req, res) => {
+  app.post('/api/v1/staff/auth/login', async (req, res) => {
     const parsed = LoginSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(422).json({
@@ -297,33 +336,54 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
     );
 
     const passwordMatches = matchedAccounts.filter((a) => a.password === password);
-    if (matchedAccounts.length === 0 || passwordMatches.length === 0) {
+
+    let targetUser: StaffUser | null = null;
+    let isDbUser = false;
+
+    if (matchedAccounts.length > 0 && passwordMatches.length > 0) {
+      const account = selectedRole
+        ? passwordMatches.find((a) => a.user.role === selectedRole)
+        : passwordMatches[0];
+
+      if (!account && selectedRole) {
+        res.status(403).json({
+          success: false,
+          code: 'ROLE_MISMATCH',
+          message: `The selected login role (${selectedRole}) is not assigned to this account.`,
+        });
+        return;
+      }
+
+      if (account!.user.accountStatus !== 'ACTIVE') {
+        res.status(403).json({
+          success: false,
+          code: 'ACCOUNT_SUSPENDED',
+          message: 'Account suspended or inactive. Please contact School Administration.',
+        });
+        return;
+      }
+      targetUser = account!.user;
+    } else {
+      // Check PostgreSQL school_users (provisioned via Super Admin invitation flow)
+      const dbAuth = await authenticateDbSchoolUser(identifier, password, selectedRole);
+      if (dbAuth && !dbAuth.ok) {
+        res.status(dbAuth.status).json({
+          success: false,
+          code: dbAuth.code,
+          message: dbAuth.message,
+        });
+        return;
+      }
+      if (dbAuth && dbAuth.ok) {
+        targetUser = dbAuth.user;
+        isDbUser = true;
+      }
+    }
+
+    if (!targetUser) {
       res.status(401).json({
         success: false,
         message: 'Invalid staff credentials. Verify your username/email/mobile and password.',
-      });
-      return;
-    }
-
-    const account = selectedRole
-      ? passwordMatches.find((a) => a.user.role === selectedRole)
-      : passwordMatches[0];
-
-    if (!account && selectedRole) {
-      res.status(403).json({
-        success: false,
-        code: 'ROLE_MISMATCH',
-        message: `The selected login role (${selectedRole}) is not assigned to this account.`,
-      });
-      return;
-    }
-
-    const targetAccount = account!;
-    if (targetAccount.user.accountStatus !== 'ACTIVE') {
-      res.status(403).json({
-        success: false,
-        code: 'ACCOUNT_SUSPENDED',
-        message: 'Account suspended or inactive. Please contact School Administration.',
       });
       return;
     }
@@ -334,18 +394,26 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
 
     store.staffSessions.set(token, {
       token,
-      userId: targetAccount.user.id,
-      role: targetAccount.user.role,
+      userId: targetUser.id,
+      role: targetUser.role,
       expiresAt,
+      dbUser: isDbUser ? targetUser : undefined,
     });
-    saveCachedSession('staff', token, { userId: targetAccount.user.id, role: targetAccount.user.role, expiresAt });
+    saveCachedSession('staff', token, { userId: targetUser.id, role: targetUser.role, expiresAt });
+    await saveDbSchoolSession(
+      token,
+      targetUser,
+      expiresAt,
+      req.ip || req.socket.remoteAddress,
+      String(req.headers['user-agent'] || '')
+    );
 
-    recordAudit(store, targetAccount.user, {
+    recordAudit(store, targetUser, {
       category: 'Authentication',
       action: 'STAFF_LOGIN_SUCCESS',
       targetType: 'StaffSession',
-      targetId: targetAccount.user.id,
-      newValue: `${targetAccount.user.role}`,
+      targetId: targetUser.id,
+      newValue: `${targetUser.role}`,
     });
 
     res.json({
@@ -354,7 +422,7 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
         token,
         expiresAt: expiresAt.toISOString(),
         rememberMe,
-        user: targetAccount.user,
+        user: targetUser,
       },
     });
   });
@@ -363,10 +431,46 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
     res.json({ success: true, data: req.staffUser });
   });
 
-  app.post('/api/v1/staff/auth/logout', requireStaffAuth, (req, res) => {
+  // Dynamic School Branding & Subscription Entitlements for the authenticated staff member's tenant
+  app.get('/api/v1/staff/school-context', requireStaffAuth, async (req, res) => {
+    const bundle = await getSchoolBrandingAndEntitlements(req.staffUser!.schoolId);
+    res.json({ success: true, data: bundle });
+  });
+
+  app.patch('/api/v1/staff/school-profile', requireStaffAuth, async (req, res) => {
+    const actor = req.staffUser!;
+    if (actor.role !== 'PRINCIPAL' && !actor.permissions.canManageAccounts) {
+      res.status(403).json({ success: false, message: 'Only Principal or School Administrator can update school branding.' });
+      return;
+    }
+    const { displayName, logoUrl, primaryColor, secondaryColor, tagline, description, website, phone } = req.body || {};
+    try {
+      await ownerQuery(
+        `update schools
+         set display_name = coalesce($2, display_name),
+             logo_url = coalesce($3, logo_url),
+             primary_color = coalesce($4, primary_color),
+             secondary_color = coalesce($5, secondary_color),
+             tagline = coalesce($6, tagline),
+             description = coalesce($7, description),
+             website = coalesce($8, website),
+             phone = coalesce($9, phone),
+             updated_at = now()
+         where id::text = $1 or code = $1`,
+        [actor.schoolId, displayName || null, logoUrl || null, primaryColor || null, secondaryColor || null, tagline || null, description || null, website || null, phone || null]
+      );
+      const updated = await getSchoolBrandingAndEntitlements(actor.schoolId);
+      res.json({ success: true, data: updated });
+    } catch (err: any) {
+      res.status(500).json({ success: false, message: err?.message || 'Failed to update school profile' });
+    }
+  });
+
+  app.post('/api/v1/staff/auth/logout', requireStaffAuth, async (req, res) => {
     if (req.staffToken) {
       store.staffSessions.delete(req.staffToken);
       removeCachedSession('staff', req.staffToken);
+      await revokeDbSchoolSession(req.staffToken);
     }
     res.json({ success: true, message: 'Signed out cleanly' });
   });
@@ -1448,4 +1552,16 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
 
   // Mount Centralized Timetable Management, HOD Review, Period Swaps & Substitute Teachers
   registerCentralTimetableRoutes(app, store, requireStaffAuth);
+
+  // Mount Central Workflow Engine, My Work Inbox, Notifications & Persistent Audit Logs
+  registerCentralWorkflowRoutes(app, requireStaffAuth);
+
+  // Mount Admissions CRM & Student 360 Lifecycle routes
+  registerAdmissionsAndStudent360Routes(app, store, requireStaffAuth);
+
+  // Mount Finance, Fee Structures, Verified Idempotent Webhooks & Curriculum Outcomes
+  registerFinanceAndCurriculumRoutes(app, requireStaffAuth);
+
+  // Mount Library, Inventory/Procurement, Facilities, Meals & Integration Adapters
+  registerErpOperationsRoutes(app, requireStaffAuth);
 }

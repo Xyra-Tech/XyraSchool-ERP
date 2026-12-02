@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Alert,
   Box,
@@ -74,6 +74,25 @@ export const StaffLoginPage: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [schoolBranding, setSchoolBranding] = useState<{
+    displayName: string;
+    logoUrl: string | null;
+    primaryColor: string;
+    tagline: string | null;
+  } | null>(null);
+
+  useEffect(() => {
+    const schoolCode = new URLSearchParams(window.location.search).get('school');
+    if (!schoolCode) return;
+    fetch(`/api/v1/public/school-branding/${encodeURIComponent(schoolCode)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.branding) setSchoolBranding(data.branding);
+      })
+      .catch(() => {
+        // Fallback silently to default branding
+      });
+  }, []);
 
   // Password Reset Flow
   const [resetOpen, setResetOpen] = useState(false);
@@ -243,20 +262,25 @@ export const StaffLoginPage: React.FC = () => {
               width: 42,
               height: 42,
               borderRadius: 2,
-              bgcolor: '#0284c7',
+              bgcolor: schoolBranding?.logoUrl ? '#ffffff' : (schoolBranding?.primaryColor || '#0284c7'),
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
+              overflow: 'hidden',
             }}
           >
-            <SchoolIcon sx={{ color: '#ffffff' }} />
+            {schoolBranding?.logoUrl ? (
+              <img src={schoolBranding.logoUrl} alt={schoolBranding.displayName} style={{ width: 38, height: 38, objectFit: 'contain' }} />
+            ) : (
+              <SchoolIcon sx={{ color: '#ffffff' }} />
+            )}
           </Box>
           <Box>
             <Typography variant="subtitle1" fontWeight={700} lineHeight={1.2}>
-              XYRATECH SCHOOL ERP
+              {schoolBranding?.displayName || 'XYRATECH SCHOOL ERP'}
             </Typography>
             <Typography variant="caption" sx={{ color: '#94a3b8' }}>
-              {t('School Staff & Academic Operations')}
+              {schoolBranding?.tagline || t('School Staff & Academic Operations')}
             </Typography>
           </Box>
         </Box>
@@ -310,7 +334,9 @@ export const StaffLoginPage: React.FC = () => {
         </Box>
 
         <Typography variant="caption" sx={{ color: '#64748b' }}>
-          {t('XyraTech Public Academy (XYRA-BLR-01) • Academic Year 2026–2027')}
+          {schoolBranding?.displayName
+            ? `${schoolBranding.displayName} • Powered by XyraTech School ERP`
+            : t('Academic Year 2026–2027 • Powered by XyraTech School ERP')}
         </Typography>
       </Box>
 

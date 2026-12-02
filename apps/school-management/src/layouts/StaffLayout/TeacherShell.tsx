@@ -202,6 +202,7 @@ function buildHodNavGroups(classTeacherOf?: string): NavGroup[] {
         { label: 'Department Reports', path: '/staff/hod/department/reports', icon: <ReportsIcon fontSize="small" /> },
         { label: 'Department Communication', path: '/staff/hod/department/communication', icon: <CommunicationIcon fontSize="small" /> },
         { label: 'Audit Logs', path: '/staff/hod/department/audit-logs', icon: <AuditIcon fontSize="small" /> },
+        { label: 'My Work & Approvals', path: '/staff/hod/my-work', icon: <ApprovalIcon fontSize="small" /> },
       ],
     },
     {
@@ -219,6 +220,7 @@ function buildHodNavGroups(classTeacherOf?: string): NavGroup[] {
         { label: 'Student Performance', path: `${teachBase}/performance`, icon: <PerformanceIcon fontSize="small" /> },
         { label: 'Parent Communication', path: `${teachBase}/communication`, icon: <CommunicationIcon fontSize="small" /> },
         { label: 'Leave & My Attendance', path: `${teachBase}/leave`, icon: <LeaveIcon fontSize="small" /> },
+        { label: 'My Work & Approvals', path: `${teachBase}/my-work`, icon: <ApprovalIcon fontSize="small" /> },
         { label: 'Teaching Resources', path: `${teachBase}/resources`, icon: <ResourcesIcon fontSize="small" /> },
       ],
     },
@@ -234,12 +236,15 @@ function buildHodNavGroups(classTeacherOf?: string): NavGroup[] {
   ];
 }
 
-function buildAdminNavGroups(user: StaffUser): NavGroup[] {
+function buildAdminNavGroups(user: StaffUser, hasFeature: (key: string) => boolean): NavGroup[] {
   const p = user.permissions;
   const groups: NavGroup[] = [
     {
       heading: 'CENTRAL OPERATIONS',
-      items: [{ label: 'Operations Dashboard', path: '/staff/admin/dashboard', icon: <DashboardIcon fontSize="small" /> }],
+      items: [
+        { label: 'Operations Dashboard', path: '/staff/admin/dashboard', icon: <DashboardIcon fontSize="small" /> },
+        { label: 'My Work & Approvals', path: '/staff/admin/my-work', icon: <ApprovalIcon fontSize="small" /> },
+      ],
     },
   ];
   const opsItems: NavGroup['items'] = [];
@@ -247,6 +252,9 @@ function buildAdminNavGroups(user: StaffUser): NavGroup[] {
     opsItems.push({ label: 'Accounts & Logins', path: '/staff/admin/accounts', icon: <AccountsIcon fontSize="small" /> });
   }
   if (p.canManageAdmissions || p.canManageStudents) {
+    if (hasFeature('admissions.manage')) {
+      opsItems.push({ label: 'Admissions CRM', path: '/staff/admin/admissions', icon: <DirectoryIcon fontSize="small" /> });
+    }
     opsItems.push({ label: 'Admissions & Students', path: '/staff/admin/students', icon: <DirectoryIcon fontSize="small" /> });
   }
   if (p.canManageStaffRecords) {
@@ -254,15 +262,17 @@ function buildAdminNavGroups(user: StaffUser): NavGroup[] {
   }
   if (p.canManageAcademics || p.canManageTimetable) {
     opsItems.push({ label: 'Academic Administration', path: '/staff/admin/academics', icon: <AcademicsIcon fontSize="small" /> });
-    opsItems.push({ label: 'Timetable Management', path: '/staff/admin/timetable', icon: <TimetableIcon fontSize="small" /> });
+    if (hasFeature('timetable.manage')) {
+      opsItems.push({ label: 'Timetable Management', path: '/staff/admin/timetable', icon: <TimetableIcon fontSize="small" /> });
+    }
   }
-  if (p.canManageFees || p.canApplyFeeDiscounts) {
+  if ((p.canManageFees || p.canApplyFeeDiscounts) && hasFeature('finance.fees')) {
     opsItems.push({ label: 'Fees & Finance', path: '/staff/admin/fees', icon: <FeesIcon fontSize="small" /> });
   }
   if (p.canManageHr) {
     opsItems.push({ label: 'HR & Employee Records', path: '/staff/admin/hr', icon: <ClassTeacherIcon fontSize="small" /> });
   }
-  if (p.canPreparePayroll || p.canProcessSalaryPayments) {
+  if ((p.canPreparePayroll || p.canProcessSalaryPayments) && hasFeature('hr.payroll')) {
     opsItems.push({ label: 'Payroll, Payslips & Reports', path: '/staff/admin/payroll', icon: <ReportsIcon fontSize="small" /> });
   }
   if (p.canManageOperations) {
@@ -301,6 +311,7 @@ function buildPrincipalNavGroups(user: StaffUser): NavGroup[] {
         { label: 'Fee & Admin Reports', path: '/staff/principal/oversight', icon: <FeesIcon fontSize="small" /> },
         { label: 'Communication', path: '/staff/principal/announcements', icon: <AnnouncementsIcon fontSize="small" /> },
         { label: 'Approvals', path: '/staff/principal/approvals', icon: <ApprovalIcon fontSize="small" /> },
+        { label: 'My Work & Inbox', path: '/staff/principal/my-work', icon: <ApprovalIcon fontSize="small" /> },
         { label: 'Reports & Analytics', path: '/staff/principal/reports', icon: <ReportsIcon fontSize="small" /> },
         { label: 'Audit Trail', path: '/staff/principal/audit-logs', icon: <AuditIcon fontSize="small" /> },
         { label: 'Settings', path: '/staff/principal/settings', icon: <SettingsIcon fontSize="small" /> },
@@ -394,8 +405,14 @@ export const TeacherShell: React.FC<{
     markAllNotificationsRead,
     toast,
     closeToast,
+    schoolContext,
+    hasFeature,
   } = useStaff();
   const { t } = useLanguage();
+
+  const brandName = schoolContext?.branding?.displayName || user?.schoolName || 'School Portal';
+  const brandLogo = schoolContext?.branding?.logoUrl || null;
+  const brandColor = schoolContext?.branding?.primaryColor || null;
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -423,7 +440,7 @@ export const TeacherShell: React.FC<{
     ? isPrincipal
       ? buildPrincipalNavGroups(user)
       : isAdmin
-        ? buildAdminNavGroups(user)
+        ? buildAdminNavGroups(user, hasFeature)
         : isOtherStaff
           ? buildOtherStaffNavGroups(user)
           : isHod
@@ -492,22 +509,27 @@ export const TeacherShell: React.FC<{
                 width: 34,
                 height: 34,
                 borderRadius: 2,
-                bgcolor: accentColor,
+                bgcolor: brandLogo ? 'transparent' : (brandColor || accentColor),
                 color: '#ffffff',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 flexShrink: 0,
+                overflow: 'hidden',
               }}
             >
-              <SchoolIcon sx={{ fontSize: 19 }} />
+              {brandLogo ? (
+                <img src={brandLogo} alt={brandName} style={{ width: 34, height: 34, objectFit: 'contain' }} />
+              ) : (
+                <SchoolIcon sx={{ fontSize: 19 }} />
+              )}
             </Box>
             {!isCompact && (
               <Box sx={{ minWidth: 0 }}>
                 <Typography variant="subtitle2" fontWeight={700} noWrap>
-                  XyraTech ERP
+                  {brandName}
                 </Typography>
-                <Typography variant="caption" color={accentColor} fontWeight={700} display="block" noWrap>
+                <Typography variant="caption" color={brandColor || accentColor} fontWeight={700} display="block" noWrap>
                   {isPrincipal
                     ? t('Principal Leadership')
                     : isAdmin
@@ -605,6 +627,13 @@ export const TeacherShell: React.FC<{
             </Box>
           ))}
         </Box>
+        {!isCompact && (
+          <Box sx={{ px: 2, py: 1.25, borderTop: '1px solid #f1f5f9', textAlign: 'center' }}>
+            <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.68rem' }}>
+              {schoolContext?.branding?.platformAttribution || 'Powered by XyraTech School ERP'}
+            </Typography>
+          </Box>
+        )}
       </Box>
     );
   };
@@ -770,6 +799,11 @@ export const TeacherShell: React.FC<{
           tabIndex={-1}
           sx={{ flex: 1, p: { xs: 2, sm: 3 }, maxWidth: 1440, width: '100%', mx: 'auto', outline: 'none' }}
         >
+          {schoolContext?.warning && (
+            <Alert severity="warning" sx={{ mb: 2 }}>
+              {schoolContext.warning}
+            </Alert>
+          )}
           <React.Suspense
             fallback={
               <Box sx={{ display: 'grid', placeItems: 'center', py: 12 }}>

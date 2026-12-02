@@ -13,7 +13,9 @@ import {
   DialogTitle,
   Divider,
   IconButton,
+  MenuItem,
   Stack,
+  Switch,
   TextField,
   Tooltip,
   Typography,
@@ -90,11 +92,44 @@ export function SchoolDetailPage() {
   const [copied, setCopied] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [editForm, setEditForm] = useState(EMPTY_EDIT);
+  const [entitlements, setEntitlements] = useState<any | null>(null);
+  const [brandForm, setBrandForm] = useState({
+    displayName: '',
+    logoUrl: '',
+    primaryColor: '#0284c7',
+    secondaryColor: '#0f172a',
+    tagline: '',
+  });
+  const [subForm, setSubForm] = useState({
+    planCode: 'ENTERPRISE',
+    status: 'ACTIVE',
+    paymentStatus: 'PAID',
+    discountPct: 0,
+  });
 
   const load = useCallback(async () => {
     try {
-      const result = await api.get<{ data: SchoolDetail }>(`/schools/${schoolId}`);
+      const [result, entRes] = await Promise.all([
+        api.get<{ data: SchoolDetail }>(`/schools/${schoolId}`),
+        api.get<{ data: any }>(`/schools/${schoolId}/entitlements`).catch(() => ({ data: null })),
+      ]);
       setDetail(result.data);
+      if (entRes.data) {
+        setEntitlements(entRes.data);
+        setBrandForm({
+          displayName: entRes.data.branding?.displayName || result.data.school.name,
+          logoUrl: entRes.data.branding?.logoUrl || '',
+          primaryColor: entRes.data.branding?.primaryColor || '#0284c7',
+          secondaryColor: entRes.data.branding?.secondaryColor || '#0f172a',
+          tagline: entRes.data.branding?.tagline || '',
+        });
+        setSubForm({
+          planCode: entRes.data.subscription?.planCode || result.data.school.planCode,
+          status: entRes.data.subscription?.status || 'ACTIVE',
+          paymentStatus: entRes.data.subscription?.paymentStatus || 'PAID',
+          discountPct: entRes.data.subscription?.discountPct || 0,
+        });
+      }
       setError(null);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Unable to load school');
@@ -411,6 +446,167 @@ export function SchoolDetailPage() {
                 <Chip key={module} size="small" label={module} variant="outlined" />
               ))}
             </Stack>
+          </Card>
+
+          <Card>
+            <Box sx={{ p: 2.6, pb: 1 }}>
+              <Typography variant="h6">School Identity & Branding</Typography>
+              <Typography variant="caption" color="text.secondary">
+                Custom logo, display name & colours shown in this school&apos;s portals
+              </Typography>
+            </Box>
+            <Box sx={{ px: 2.6, pb: 2.6, display: 'grid', gap: 1.5 }}>
+              <TextField
+                size="small"
+                label="Display name"
+                value={brandForm.displayName}
+                onChange={(e) => setBrandForm({ ...brandForm, displayName: e.target.value })}
+              />
+              <TextField
+                size="small"
+                label="Logo URL"
+                value={brandForm.logoUrl}
+                onChange={(e) => setBrandForm({ ...brandForm, logoUrl: e.target.value })}
+              />
+              <Stack direction="row" spacing={1.5}>
+                <TextField
+                  size="small"
+                  label="Primary colour"
+                  value={brandForm.primaryColor}
+                  onChange={(e) => setBrandForm({ ...brandForm, primaryColor: e.target.value })}
+                  fullWidth
+                />
+                <TextField
+                  size="small"
+                  label="Secondary colour"
+                  value={brandForm.secondaryColor}
+                  onChange={(e) => setBrandForm({ ...brandForm, secondaryColor: e.target.value })}
+                  fullWidth
+                />
+              </Stack>
+              <TextField
+                size="small"
+                label="Tagline / Motto"
+                value={brandForm.tagline}
+                onChange={(e) => setBrandForm({ ...brandForm, tagline: e.target.value })}
+              />
+              <Button
+                variant="contained"
+                size="small"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    await api.put(`/schools/${schoolId}/branding`, brandForm);
+                    setNotice('School branding saved.');
+                    await load();
+                  } catch (err) {
+                    setError(err instanceof ApiError ? err.message : 'Branding update failed');
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                Save branding
+              </Button>
+            </Box>
+          </Card>
+
+          <Card>
+            <Box sx={{ p: 2.6, pb: 1 }}>
+              <Typography variant="h6">Subscription & Feature Entitlements</Typography>
+              <Typography variant="caption" color="text.secondary">
+                Plan lifecycle, billing status & per-school module overrides
+              </Typography>
+            </Box>
+            <Box sx={{ px: 2.6, pb: 2.6, display: 'grid', gap: 1.5 }}>
+              <Stack direction="row" spacing={1.5}>
+                <TextField
+                  select
+                  size="small"
+                  label="Plan"
+                  value={subForm.planCode}
+                  onChange={(e) => setSubForm({ ...subForm, planCode: e.target.value })}
+                  fullWidth
+                >
+                  {['STARTER', 'STANDARD', 'ENTERPRISE', 'CUSTOM'].map((p) => (
+                    <MenuItem key={p} value={p}>{p}</MenuItem>
+                  ))}
+                </TextField>
+                <TextField
+                  select
+                  size="small"
+                  label="Lifecycle"
+                  value={subForm.status}
+                  onChange={(e) => setSubForm({ ...subForm, status: e.target.value })}
+                  fullWidth
+                >
+                  {['TRIAL', 'ACTIVE', 'PAYMENT_DUE', 'GRACE_PERIOD', 'OVERDUE', 'SUSPENDED', 'CANCELLED', 'EXPIRED', 'RENEWED'].map((s) => (
+                    <MenuItem key={s} value={s}>{s}</MenuItem>
+                  ))}
+                </TextField>
+              </Stack>
+              <Button
+                variant="outlined"
+                size="small"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    await api.patch(`/schools/${schoolId}/subscription`, subForm);
+                    setNotice('Subscription updated.');
+                    await load();
+                  } catch (err) {
+                    setError(err instanceof ApiError ? err.message : 'Subscription update failed');
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                Update subscription
+              </Button>
+
+              {entitlements?.catalog && (
+                <>
+                  <Divider sx={{ my: 0.5 }} />
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700 }}>
+                    FEATURE ACCESS OVERRIDES (EFFECTIVE)
+                  </Typography>
+                  <Box sx={{ maxHeight: 280, overflowY: 'auto' }}>
+                    {entitlements.catalog.map((feat: any) => {
+                      const enabled = Boolean(entitlements.featureMap?.[feat.key]);
+                      return (
+                        <Stack key={feat.key} direction="row" justifyContent="space-between" alignItems="center" sx={{ py: 0.5 }}>
+                          <Box>
+                            <Typography variant="body2" fontWeight={600}>{feat.name}</Typography>
+                            <Typography variant="caption" color="text.secondary">{feat.key}</Typography>
+                          </Box>
+                          <Switch
+                            size="small"
+                            checked={enabled}
+                            onChange={async (_, checked) => {
+                              setBusy(true);
+                              try {
+                                await api.put(`/schools/${schoolId}/overrides`, {
+                                  featureKey: feat.key,
+                                  enabled: checked,
+                                  reason: `Super Admin toggled ${feat.key} to ${checked}`,
+                                });
+                                await load();
+                              } catch (err) {
+                                setError(err instanceof ApiError ? err.message : 'Override failed');
+                              } finally {
+                                setBusy(false);
+                              }
+                            }}
+                          />
+                        </Stack>
+                      );
+                    })}
+                  </Box>
+                </>
+              )}
+            </Box>
           </Card>
 
           <Card>
