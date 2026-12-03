@@ -20,6 +20,7 @@ export interface PortalUser {
   schoolName: string;
   schoolCode: string;
   preferredLanguage?: 'en' | 'ta';
+  workspaceId?: string;
   preferences: {
     emailNotifications: boolean;
     smsAlerts: boolean;

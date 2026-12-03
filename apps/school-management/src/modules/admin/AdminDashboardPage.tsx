@@ -56,7 +56,7 @@ const ONBOARDING_STEPS = [
 
 export const AdminDashboardPage: React.FC = () => {
   const navigate = useNavigate();
-  const { user, notify, schoolContext, refreshSchoolContext } = useStaff();
+  const { user, notify, schoolContext, refreshSchoolContext, hasFeature } = useStaff();
   const { t } = useLanguage();
   const [data, setData] = useState<AdminDashboardBundle | null>(null);
   const [loading, setLoading] = useState(true);
@@ -176,49 +176,49 @@ export const AdminDashboardPage: React.FC = () => {
     {
       label: 'Admissions & Students',
       desc: 'Enrollments, transfers & profiles',
-      allowed: Boolean(p.canManageAdmissions || p.canManageStudents),
+      allowed: Boolean(p.canManageAdmissions || p.canManageStudents) && hasFeature('students.manage'),
       path: '/staff/admin/students',
       icon: <StudentsIcon fontSize="small" />,
     },
     {
       label: 'Staff & Role Allocation',
       desc: 'HOD, Class Teacher & subjects',
-      allowed: Boolean(p.canManageStaffRecords),
+      allowed: Boolean(p.canManageStaffRecords) && hasFeature('staff.manage'),
       path: '/staff/admin/staff',
       icon: <StaffIcon fontSize="small" />,
     },
     {
       label: 'Academic Administration',
       desc: 'Academic years, sections & subjects',
-      allowed: Boolean(p.canManageAcademics),
+      allowed: Boolean(p.canManageAcademics) && hasFeature('academics.manage'),
       path: '/staff/admin/academics',
       icon: <AcademicsIcon fontSize="small" />,
     },
     {
       label: 'Fees & Finance',
       desc: 'Receipts, ledgers & concessions',
-      allowed: Boolean(p.canManageFees || p.canApplyFeeDiscounts),
+      allowed: Boolean(p.canManageFees || p.canApplyFeeDiscounts) && hasFeature('finance.fees'),
       path: '/staff/admin/fees',
       icon: <FeesIcon fontSize="small" />,
     },
     {
       label: 'HR & Employee Lifecycle',
       desc: 'Recruitment, staff attendance & leave',
-      allowed: Boolean(p.canManageHr),
+      allowed: Boolean(p.canManageHr) && hasFeature('hr.manage'),
       path: '/staff/admin/hr',
       icon: <StaffIcon fontSize="small" />,
     },
     {
       label: 'Payroll & Approved Payslips',
       desc: 'Salary structure, runs & disbursement',
-      allowed: Boolean(p.canPreparePayroll || p.canProcessSalaryPayments),
+      allowed: Boolean(p.canPreparePayroll || p.canProcessSalaryPayments) && hasFeature('hr.payroll'),
       path: '/staff/admin/payroll',
       icon: <FeesIcon fontSize="small" />,
     },
     {
       label: 'School Operations',
       desc: 'Transport, library & certificates',
-      allowed: Boolean(p.canManageOperations),
+      allowed: Boolean(p.canManageOperations) && (hasFeature('library.manage') || hasFeature('transport.manage') || hasFeature('certificates.manage')),
       path: '/staff/admin/operations',
       icon: <OpsIcon fontSize="small" />,
     },

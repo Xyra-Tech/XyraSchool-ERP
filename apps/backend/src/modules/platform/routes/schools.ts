@@ -5,7 +5,18 @@ import { withAdminDb } from '../db';
 import { ApiError, asyncHandler } from '../errors';
 import { SchoolCreateSchema, SchoolUpdateSchema } from '../schemas';
 import { randomToken, sha256 } from '../security';
-import { getSchoolBrandingAndEntitlements } from '../../../services/entitlementService';
+import {
+  createCustomWorkspaceTemplate,
+  ensureSchoolWorkspaces,
+  getDefaultWorkspaceModuleRule,
+  getSchoolBrandingAndEntitlements,
+  getSchoolFeatureConfiguration,
+  invalidateSchoolEntitlementCache,
+  resetWorkspaceTemplateToDefault,
+  saveUserWorkspaceAndOverrides,
+  saveWorkspaceTemplateConfig,
+  updateSchoolModulesConfig,
+} from '../../../services/entitlementService';
 
 export const schoolsRouter = Router();
 schoolsRouter.use(requireAuth);
@@ -455,6 +466,7 @@ schoolsRouter.patch(
       return result.rows[0];
     });
 
+    await invalidateSchoolEntitlementCache(schoolId);
     res.json({ success: true, data: mapSchool(updated) });
   })
 );
@@ -502,7 +514,7 @@ schoolsRouter.post(
         );
         await client.query(
           `update subscriptions set status = 'ACTIVE', updated_at = now()
-           where school_id = $1 and status = 'TRIAL' and trial_ends_at > now()`,
+           where school_id = $1 and (status = 'SUSPENDED' or (status = 'TRIAL' and trial_ends_at > now()))`,
           [schoolId]
         );
         await writeAudit(client, {
@@ -569,6 +581,7 @@ schoolsRouter.post(
       return result.rows[0];
     });
 
+    await invalidateSchoolEntitlementCache(schoolId);
     res.json({ success: true, data: mapSchool(updated) });
   })
 );
@@ -633,23 +646,21 @@ schoolsRouter.get(
     if (!bundle) throw new ApiError(404, 'School not found', 'SCHOOL_NOT_FOUND');
 
     const extra = await withAdminDb(req.platformAdmin!.id, async (client) => {
-      const [catalogRes, ovrRes, roleRestrRes, roleHistRes, groupMemRes, invRes, payRes, evtRes] = await Promise.all([
-        client.query(`select key, name, description, category, depends_on, is_available from feature_catalog order by category, name`),
-        client.query(`select * from school_feature_overrides where school_id = $1 order by updated_at desc`, [schoolId]),
-        client.query(`select * from school_role_feature_restrictions where school_id = $1 order by updated_at desc`, [schoolId]),
-        client.query(`select * from role_restriction_history where school_id = $1 order by created_at desc limit 50`, [schoolId]),
-        client.query(
-          `select g.*, gf.feature_key as gf_key, gf.enabled as gf_enabled, gf.expires_at as gf_expires_at, gf.reason as gf_reason
-           from school_group_memberships m
-           join school_groups g on g.id = m.group_id
-           left join school_group_feature_settings gf on gf.group_id = g.id
-           where m.school_id = $1`,
-          [schoolId]
-        ),
-        client.query(`select * from subscription_invoices where school_id = $1 order by created_at desc limit 50`, [schoolId]),
-        client.query(`select * from subscription_payments where school_id = $1 order by paid_at desc limit 50`, [schoolId]),
-        client.query(`select * from subscription_events where school_id = $1 order by created_at desc limit 50`, [schoolId]),
-      ]);
+      const catalogRes = await client.query(`select key, name, description, category, module_category, sort_order, depends_on, is_available from feature_catalog order by coalesce(sort_order, 100), name`);
+      const ovrRes = await client.query(`select * from school_feature_overrides where school_id = $1 order by updated_at desc`, [schoolId]);
+      const roleRestrRes = await client.query(`select * from school_role_feature_restrictions where school_id = $1 order by updated_at desc`, [schoolId]);
+      const roleHistRes = await client.query(`select * from role_restriction_history where school_id = $1 order by created_at desc limit 50`, [schoolId]);
+      const groupMemRes = await client.query(
+        `select g.*, gf.feature_key as gf_key, gf.enabled as gf_enabled, gf.expires_at as gf_expires_at, gf.reason as gf_reason
+         from school_group_memberships m
+         join school_groups g on g.id = m.group_id
+         left join school_group_feature_settings gf on gf.group_id = g.id
+         where m.school_id = $1`,
+        [schoolId]
+      );
+      const invRes = await client.query(`select * from subscription_invoices where school_id = $1 order by created_at desc limit 50`, [schoolId]);
+      const payRes = await client.query(`select * from subscription_payments where school_id = $1 order by paid_at desc limit 50`, [schoolId]);
+      const evtRes = await client.query(`select * from subscription_events where school_id = $1 order by created_at desc limit 50`, [schoolId]);
       const groupFeatures = groupMemRes.rows
         .filter((r) => Boolean(r.gf_key))
         .map((r) => ({
@@ -714,6 +725,7 @@ schoolsRouter.put(
       });
     });
 
+    await invalidateSchoolEntitlementCache(schoolId);
     const updated = await getSchoolBrandingAndEntitlements(schoolId);
     res.json({ success: true, data: updated });
   })
@@ -731,6 +743,10 @@ schoolsRouter.put(
     }
 
     await withAdminDb(admin.id, async (client) => {
+      const prevRes = await client.query<{ enabled: boolean }>(
+        `select enabled from school_feature_overrides where school_id = $1 and feature_key = $2`,
+        [schoolId, featureKey]
+      );
       await client.query(
         `insert into school_feature_overrides (school_id, feature_key, enabled, expires_at, reason, updated_by)
          values ($1, $2, $3, $4::timestamptz, $5, $6)
@@ -738,6 +754,29 @@ schoolsRouter.put(
            set enabled = excluded.enabled, expires_at = excluded.expires_at, reason = excluded.reason,
                updated_by = excluded.updated_by, updated_at = now()`,
         [schoolId, featureKey, enabled, expiresAt || null, reason || null, admin.email]
+      );
+      // Mirror school-level module setting so School Admin UI reflects the current state consistently
+      await client.query(
+        `insert into school_module_settings (school_id, feature_key, enabled, reason, updated_by, updated_at)
+         values ($1, $2, $3, $4, $5, now())
+         on conflict (school_id, feature_key) do update
+           set enabled = excluded.enabled, reason = excluded.reason, updated_by = excluded.updated_by, updated_at = now()`,
+        [schoolId, featureKey, enabled, reason || null, admin.email]
+      );
+      await client.query(
+        `insert into feature_configuration_history
+           (school_id, scope, target_id, target_name, feature_key, actor_id, actor_email, actor_role, previous_value, new_value, reason)
+         values ($1, 'SCHOOL_MODULE', $2, $2, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8)`,
+        [
+          schoolId,
+          featureKey,
+          admin.id,
+          admin.email,
+          admin.roles[0] || 'SUPER_ADMIN',
+          JSON.stringify(prevRes.rows[0] ?? null),
+          JSON.stringify({ enabled, expiresAt: expiresAt || null }),
+          reason || null,
+        ]
       );
       await client.query(
         `insert into subscription_events (school_id, event_type, actor_email, details)
@@ -756,6 +795,7 @@ schoolsRouter.put(
       });
     });
 
+    await invalidateSchoolEntitlementCache(schoolId);
     const bundle = await getSchoolBrandingAndEntitlements(schoolId);
     res.json({ success: true, data: bundle });
   })
@@ -835,8 +875,128 @@ schoolsRouter.patch(
       });
     });
 
+    await invalidateSchoolEntitlementCache(schoolId);
     const bundle = await getSchoolBrandingAndEntitlements(schoolId);
     res.json({ success: true, data: bundle });
+  })
+);
+
+// =============================================================================
+// Workday-Inspired Module & Workspace Configuration Endpoints (Super Admin)
+// =============================================================================
+
+schoolsRouter.get(
+  '/:schoolId/feature-config',
+  requirePermission('platform.schools.view'),
+  asyncHandler(async (req, res) => {
+    const schoolId = String(req.params.schoolId);
+    const cfg = await getSchoolFeatureConfiguration(schoolId);
+    if (!cfg) throw new ApiError(404, 'School not found', 'SCHOOL_NOT_FOUND');
+    res.json({ success: true, data: cfg });
+  })
+);
+
+schoolsRouter.put(
+  '/:schoolId/modules',
+  requirePermission('platform.schools.update'),
+  asyncHandler(async (req, res) => {
+    const admin = req.platformAdmin!;
+    const schoolId = String(req.params.schoolId);
+    const updates = Array.isArray(req.body?.updates)
+      ? req.body.updates
+      : req.body?.featureKey && typeof req.body?.enabled === 'boolean'
+        ? [{ featureKey: String(req.body.featureKey), enabled: Boolean(req.body.enabled) }]
+        : [];
+    if (updates.length === 0) {
+      throw new ApiError(422, 'Provide updates array with { featureKey, enabled }', 'VALIDATION_ERROR');
+    }
+    const result = await updateSchoolModulesConfig(schoolId, updates, req.body?.reason, {
+      id: admin.id,
+      email: admin.email,
+      role: admin.roles[0] || 'SUPER_ADMIN',
+      isSuperAdmin: true,
+    });
+    if (!result.ok) throw new ApiError(result.status, result.message, result.code);
+    const cfg = await getSchoolFeatureConfiguration(schoolId);
+    res.json({ success: true, data: cfg });
+  })
+);
+
+schoolsRouter.post(
+  '/:schoolId/workspaces',
+  requirePermission('platform.schools.update'),
+  asyncHandler(async (req, res) => {
+    const admin = req.platformAdmin!;
+    const schoolId = String(req.params.schoolId);
+    const { name, description, baseRole, cloneFromWorkspaceId } = req.body || {};
+    if (!name || !baseRole) {
+      throw new ApiError(422, 'Workspace name and baseRole are required', 'VALIDATION_ERROR');
+    }
+    const created = await createCustomWorkspaceTemplate(
+      schoolId,
+      { name: String(name), description: description ? String(description) : undefined, baseRole: String(baseRole), cloneFromWorkspaceId },
+      { id: admin.id, email: admin.email, role: admin.roles[0] || 'SUPER_ADMIN', isSuperAdmin: true }
+    );
+    if (!created.ok) throw new ApiError(created.status, created.message, created.code);
+    const cfg = await getSchoolFeatureConfiguration(schoolId);
+    res.status(201).json({ success: true, data: cfg, workspace: created.workspace });
+  })
+);
+
+schoolsRouter.put(
+  '/:schoolId/workspaces/:workspaceId',
+  requirePermission('platform.schools.update'),
+  asyncHandler(async (req, res) => {
+    const admin = req.platformAdmin!;
+    const schoolId = String(req.params.schoolId);
+    const workspaceId = String(req.params.workspaceId);
+    const result = await saveWorkspaceTemplateConfig(schoolId, workspaceId, req.body || {}, req.body?.reason, {
+      id: admin.id,
+      email: admin.email,
+      role: admin.roles[0] || 'SUPER_ADMIN',
+      isSuperAdmin: true,
+    });
+    if (!result.ok) throw new ApiError(result.status, result.message, result.code);
+    const cfg = await getSchoolFeatureConfiguration(schoolId);
+    res.json({ success: true, data: cfg });
+  })
+);
+
+schoolsRouter.post(
+  '/:schoolId/workspaces/:workspaceId/reset',
+  requirePermission('platform.schools.update'),
+  asyncHandler(async (req, res) => {
+    const admin = req.platformAdmin!;
+    const schoolId = String(req.params.schoolId);
+    const workspaceId = String(req.params.workspaceId);
+    const result = await resetWorkspaceTemplateToDefault(schoolId, workspaceId, req.body?.reason, {
+      id: admin.id,
+      email: admin.email,
+      role: admin.roles[0] || 'SUPER_ADMIN',
+      isSuperAdmin: true,
+    });
+    if (!result.ok) throw new ApiError(result.status, result.message, result.code);
+    const cfg = await getSchoolFeatureConfiguration(schoolId);
+    res.json({ success: true, data: cfg });
+  })
+);
+
+schoolsRouter.put(
+  '/:schoolId/users/:userId/permissions',
+  requirePermission('platform.schools.update'),
+  asyncHandler(async (req, res) => {
+    const admin = req.platformAdmin!;
+    const schoolId = String(req.params.schoolId);
+    const userId = String(req.params.userId);
+    const result = await saveUserWorkspaceAndOverrides(schoolId, userId, req.body || {}, req.body?.reason, {
+      id: admin.id,
+      email: admin.email,
+      role: admin.roles[0] || 'SUPER_ADMIN',
+      isSuperAdmin: true,
+    });
+    if (!result.ok) throw new ApiError(result.status, result.message, result.code);
+    const cfg = await getSchoolFeatureConfiguration(schoolId);
+    res.json({ success: true, data: cfg });
   })
 );
 
@@ -858,6 +1018,7 @@ schoolsRouter.put(
     }
 
     await withAdminDb(admin.id, async (client) => {
+      await ensureSchoolWorkspaces(client, schoolId, admin.email);
       for (const roleCode of roleList) {
         await client.query(
           `insert into school_role_feature_restrictions (school_id, feature_key, role_code, enabled, expires_at, reason, updated_by)
@@ -872,6 +1033,21 @@ schoolsRouter.put(
            values ($1, $2, $3, $4, $5::timestamptz, $6, $7)`,
           [schoolId, featureKey, roleCode, enabled, expiresAt || null, reason || null, admin.email]
         );
+        // Sync into corresponding configurable workspace template
+        const wsRes = await client.query<{ id: string }>(
+          `select id::text from school_workspaces where school_id = $1 and (code = $2 or base_role = $2) order by is_system desc limit 1`,
+          [schoolId, roleCode]
+        );
+        if (wsRes.rows[0]) {
+          const defRule = getDefaultWorkspaceModuleRule(roleCode, featureKey);
+          await client.query(
+            `insert into school_workspace_modules (school_id, workspace_id, feature_key, enabled, actions_json, reason, updated_by, updated_at)
+             values ($1, $2, $3, $4, $5::jsonb, $6, $7, now())
+             on conflict (workspace_id, feature_key) do update
+               set enabled = excluded.enabled, reason = excluded.reason, updated_by = excluded.updated_by, updated_at = now()`,
+            [schoolId, wsRes.rows[0].id, featureKey, enabled, JSON.stringify(defRule.actions), reason || null, admin.email]
+          );
+        }
       }
       await client.query(
         `insert into subscription_events (school_id, event_type, actor_email, details)
@@ -890,6 +1066,7 @@ schoolsRouter.put(
       });
     });
 
+    await invalidateSchoolEntitlementCache(schoolId);
     const bundle = await getSchoolBrandingAndEntitlements(schoolId);
     res.json({ success: true, data: bundle });
   })
@@ -916,6 +1093,21 @@ schoolsRouter.delete(
          values ($1, $2, $3, true, $4, $5)`,
         [schoolId, featureKey, roleCode, reason || 'Role restriction cleared', admin.email]
       );
+      const wsRes = await client.query<{ id: string }>(
+        `select id::text from school_workspaces where school_id = $1 and (code = $2 or base_role = $2) order by is_system desc limit 1`,
+        [schoolId, roleCode]
+      );
+      if (wsRes.rows[0]) {
+        const defRule = getDefaultWorkspaceModuleRule(roleCode, featureKey);
+        await client.query(
+          `insert into school_workspace_modules (school_id, workspace_id, feature_key, enabled, actions_json, reason, updated_by, updated_at)
+           values ($1, $2, $3, $4, $5::jsonb, $6, $7, now())
+           on conflict (workspace_id, feature_key) do update
+             set enabled = excluded.enabled, actions_json = excluded.actions_json, reason = excluded.reason,
+                 updated_by = excluded.updated_by, updated_at = now()`,
+          [schoolId, wsRes.rows[0].id, featureKey, defRule.enabled, JSON.stringify(defRule.actions), reason || 'Restored default', admin.email]
+        );
+      }
       await writeAudit(client, {
         actorId: admin.id,
         actorEmail: admin.email,
@@ -928,6 +1120,7 @@ schoolsRouter.delete(
       });
     });
 
+    await invalidateSchoolEntitlementCache(schoolId);
     const bundle = await getSchoolBrandingAndEntitlements(schoolId);
     res.json({ success: true, data: bundle });
   })
@@ -993,6 +1186,7 @@ schoolsRouter.post(
       );
       return ins.rows[0];
     });
+    await invalidateSchoolEntitlementCache(schoolId);
     res.status(201).json({ success: true, data: payment });
   })
 );
@@ -1008,16 +1202,14 @@ groupsRouter.get(
   requirePermission('platform.schools.view'),
   asyncHandler(async (req, res) => {
     const groups = await withAdminDb(req.platformAdmin!.id, async (client) => {
-      const [gRes, mRes, fRes] = await Promise.all([
-        client.query(`select * from school_groups order by created_at desc`),
-        client.query(
-          `select m.group_id, s.id, s.code, s.name, s.city, s.state, s.status, s.plan_code
-           from school_group_memberships m
-           join schools s on s.id = m.school_id
-           order by s.name`
-        ),
-        client.query(`select * from school_group_feature_settings order by feature_key`),
-      ]);
+      const gRes = await client.query(`select * from school_groups order by created_at desc`);
+      const mRes = await client.query(
+        `select m.group_id, s.id, s.code, s.name, s.city, s.state, s.status, s.plan_code
+         from school_group_memberships m
+         join schools s on s.id = m.school_id
+         order by s.name`
+      );
+      const fRes = await client.query(`select * from school_group_feature_settings order by feature_key`);
       return gRes.rows.map((g) => ({
         ...g,
         schools: mRes.rows.filter((m) => m.group_id === g.id),
@@ -1081,19 +1273,17 @@ groupsRouter.get(
   asyncHandler(async (req, res) => {
     const groupId = String(req.params.groupId);
     const data = await withAdminDb(req.platformAdmin!.id, async (client) => {
-      const [gRes, mRes, fRes, aRes] = await Promise.all([
-        client.query(`select * from school_groups where id = $1 limit 1`, [groupId]),
-        client.query(
-          `select m.id as membership_id, m.added_at, m.added_by, s.*
-           from school_group_memberships m
-           join schools s on s.id = m.school_id
-           where m.group_id = $1
-           order by s.name`,
-          [groupId]
-        ),
-        client.query(`select * from school_group_feature_settings where group_id = $1 order by feature_key`, [groupId]),
-        client.query(`select * from school_group_audit_logs where group_id = $1 order by created_at desc limit 100`, [groupId]),
-      ]);
+      const gRes = await client.query(`select * from school_groups where id = $1 limit 1`, [groupId]);
+      const mRes = await client.query(
+        `select m.id as membership_id, m.added_at, m.added_by, s.*
+         from school_group_memberships m
+         join schools s on s.id = m.school_id
+         where m.group_id = $1
+         order by s.name`,
+        [groupId]
+      );
+      const fRes = await client.query(`select * from school_group_feature_settings where group_id = $1 order by feature_key`, [groupId]);
+      const aRes = await client.query(`select * from school_group_audit_logs where group_id = $1 order by created_at desc limit 100`, [groupId]);
       if (!gRes.rows[0]) return null;
       return {
         ...gRes.rows[0],
@@ -1147,6 +1337,7 @@ groupsRouter.post(
       });
     });
 
+    await Promise.all(schoolIds.map((sid) => invalidateSchoolEntitlementCache(sid)));
     res.json({ success: true, message: 'Schools added to trust/group.' });
   })
 );
@@ -1181,6 +1372,7 @@ groupsRouter.delete(
       });
     });
 
+    await invalidateSchoolEntitlementCache(schoolId);
     res.json({ success: true, message: 'School removed from group.' });
   })
 );
@@ -1196,7 +1388,7 @@ groupsRouter.put(
       throw new ApiError(422, 'featureKey and enabled (boolean) are required', 'VALIDATION_ERROR');
     }
 
-    await withAdminDb(admin.id, async (client) => {
+    const memberIds = await withAdminDb(admin.id, async (client) => {
       await client.query(
         `insert into school_group_feature_settings (group_id, feature_key, enabled, expires_at, reason, updated_by)
          values ($1, $2, $3, $4::timestamptz, $5, $6)
@@ -1225,8 +1417,14 @@ groupsRouter.put(
         targetId: groupId,
         metadata: { featureKey, enabled, expiresAt, reason },
       });
+      const mRes = await client.query<{ school_id: string }>(
+        `select school_id::text from school_group_memberships where group_id = $1`,
+        [groupId]
+      );
+      return mRes.rows.map((r) => r.school_id);
     });
 
+    await Promise.all(memberIds.map((sid) => invalidateSchoolEntitlementCache(sid)));
     res.json({ success: true, message: 'Group feature configuration updated.' });
   })
 );
@@ -1239,7 +1437,7 @@ groupsRouter.put(
     const groupId = String(req.params.groupId);
     const { sharedPlanCode, status, applyToMembers = true } = req.body || {};
 
-    await withAdminDb(admin.id, async (client) => {
+    const memberIds = await withAdminDb(admin.id, async (client) => {
       await client.query(
         `update school_groups
          set shared_plan_code = coalesce($2, shared_plan_code),
@@ -1274,8 +1472,14 @@ groupsRouter.put(
         targetId: groupId,
         metadata: { sharedPlanCode, status, applyToMembers },
       });
+      const mRes = await client.query<{ school_id: string }>(
+        `select school_id::text from school_group_memberships where group_id = $1`,
+        [groupId]
+      );
+      return mRes.rows.map((r) => r.school_id);
     });
 
+    await Promise.all(memberIds.map((sid) => invalidateSchoolEntitlementCache(sid)));
     res.json({ success: true, message: 'Group subscription settings updated.' });
   })
 );

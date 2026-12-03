@@ -28,14 +28,29 @@ import {
   LockResetOutlined as ResetIcon,
 } from '@mui/icons-material';
 import { staffApi } from '@xyratech/api-client/staff';
-import { AdminDesignation, AdminManagedAccountSummary, StaffTopRole } from '@xyratech/shared-types/staff';
-import { AccessDeniedState, ErrorState, LoadingState, StatusBadge, useLanguage } from '@xyratech/shared-ui';
+import {
+  AdminDesignation,
+  AdminManagedAccountSummary,
+  SchoolFeatureConfigBundle,
+  StaffTopRole,
+  WorkspaceTemplateConfig,
+} from '@xyratech/shared-types/staff';
+import {
+  AccessDeniedState,
+  ErrorState,
+  LoadingState,
+  StatusBadge,
+  WorkdayFeatureConfigurator,
+  useLanguage,
+} from '@xyratech/shared-ui';
 import { useStaff } from '../../app/providers/StaffProvider';
 
 export const AdminAccountsPage: React.FC = () => {
   const { user, notify } = useStaff();
   const { t } = useLanguage();
   const [accounts, setAccounts] = useState<AdminManagedAccountSummary[]>([]);
+  const [workspaces, setWorkspaces] = useState<WorkspaceTemplateConfig[]>([]);
+  const [workspaceId, setWorkspaceId] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
@@ -69,7 +84,12 @@ export const AdminAccountsPage: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      setAccounts(await staffApi.getAdminAccounts());
+      const [accList, cfg] = await Promise.all([
+        staffApi.getAdminAccounts(),
+        staffApi.getFeatureConfig().catch(() => null),
+      ]);
+      setAccounts(accList);
+      if (cfg?.workspaces) setWorkspaces(cfg.workspaces);
     } catch (err: any) {
       setError(err?.message || 'Permission required to access Accounts Manager');
     } finally {
@@ -104,6 +124,7 @@ export const AdminAccountsPage: React.FC = () => {
         username: username.trim(),
         password,
         staffRole: accountKind === 'STAFF' ? staffRole : undefined,
+        workspaceId: workspaceId || undefined,
         employeeId: employeeId.trim() || undefined,
         department,
         adminDesignation: staffRole === 'ADMINISTRATIVE_STAFF' ? adminDesignation : undefined,
@@ -138,6 +159,7 @@ export const AdminAccountsPage: React.FC = () => {
       setEmail('');
       setUsername('');
       setEmployeeId('');
+      setWorkspaceId('');
       await load();
     } catch (err: any) {
       notify(err?.message || 'Unable to create account', 'error');
@@ -329,6 +351,21 @@ export const AdminAccountsPage: React.FC = () => {
             {accountKind === 'STAFF' ? (
               <>
                 <TextField label="Department" size="small" fullWidth value={department} onChange={(e) => setDepartment(e.target.value)} />
+                {workspaces.length > 0 && (
+                  <TextField
+                    select
+                    label={t('Assigned Workspace')}
+                    size="small"
+                    fullWidth
+                    value={workspaceId}
+                    onChange={(e) => setWorkspaceId(e.target.value)}
+                  >
+                    <MenuItem value="">{t('Automatic (Default for Staff Role)')}</MenuItem>
+                    {workspaces.map((ws) => (
+                      <MenuItem key={ws.id} value={ws.id}>{t(ws.name)}</MenuItem>
+                    ))}
+                  </TextField>
+                )}
                 {staffRole === 'ADMINISTRATIVE_STAFF' && (
                   <Box sx={{ p: 1.5, borderRadius: 1.5, bgcolor: '#f8fafc', border: '1px solid #e2e8f0' }}>
                     <TextField
@@ -433,6 +470,109 @@ export const AdminAccountsPage: React.FC = () => {
           </DialogActions>
         </Box>
       </Dialog>
+    </Box>
+  );
+};
+
+// ==============================================================================
+// Workday-Inspired Modules & Workspaces Configurator for School Admin / Principal
+// ==============================================================================
+export const AdminFeatureManagementPage: React.FC = () => {
+  const { user, notify, refreshSchoolContext } = useStaff();
+  const { t } = useLanguage();
+  const [config, setConfig] = useState<SchoolFeatureConfigBundle | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadConfig = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const cfg = await staffApi.getFeatureConfig();
+      setConfig(cfg);
+    } catch (err: any) {
+      setError(err?.message || 'Unable to load school module and workspace configuration');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadConfig();
+  }, [loadConfig]);
+
+  if (!user?.permissions.canManageAccounts && user?.role !== 'PRINCIPAL') {
+    return (
+      <AccessDeniedState
+        title={t('Modules & Workspace Configuration')}
+        message={t('Access restricted to Principal or School Administrator with account & system configuration rights.')}
+      />
+    );
+  }
+
+  if (loading && !config) return <LoadingState lines={5} />;
+  if (error && !config) return <ErrorState message={error} onRetry={loadConfig} />;
+  if (!config) return null;
+
+  const afterMutation = async (nextCfg: SchoolFeatureConfigBundle, toastMessage: string) => {
+    setConfig(nextCfg);
+    await refreshSchoolContext();
+    notify(toastMessage, 'success');
+  };
+
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+      <WorkdayFeatureConfigurator
+        config={config}
+        mode="schoolAdmin"
+        busy={busy}
+        onSaveModules={async (updates, reason) => {
+          setBusy(true);
+          try {
+            const nextCfg = await staffApi.updateSchoolModules(updates, reason);
+            await afterMutation(nextCfg, t('School modules updated cleanly.'));
+          } finally {
+            setBusy(false);
+          }
+        }}
+        onCreateWorkspace={async (payload) => {
+          setBusy(true);
+          try {
+            const nextCfg = await staffApi.createWorkspace(payload);
+            await afterMutation(nextCfg, t('Custom workspace created.'));
+          } finally {
+            setBusy(false);
+          }
+        }}
+        onSaveWorkspace={async (workspaceId, payload, reason) => {
+          setBusy(true);
+          try {
+            const nextCfg = await staffApi.updateWorkspace(workspaceId, payload, reason);
+            await afterMutation(nextCfg, t('Workspace permissions updated cleanly.'));
+          } finally {
+            setBusy(false);
+          }
+        }}
+        onResetWorkspace={async (workspaceId, reason) => {
+          setBusy(true);
+          try {
+            const nextCfg = await staffApi.resetWorkspace(workspaceId, reason);
+            await afterMutation(nextCfg, t('Workspace restored to default template.'));
+          } finally {
+            setBusy(false);
+          }
+        }}
+        onSaveUserPermissions={async (userId, payload, reason) => {
+          setBusy(true);
+          try {
+            const nextCfg = await staffApi.updateUserWorkspacePermissions(userId, payload, reason);
+            await afterMutation(nextCfg, t('User workspace & permissions updated cleanly.'));
+          } finally {
+            setBusy(false);
+          }
+        }}
+      />
     </Box>
   );
 };

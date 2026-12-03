@@ -1,6 +1,7 @@
 import React from 'react';
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { Box, CircularProgress } from '@mui/material';
+import { FeatureDisabledState } from '@xyratech/shared-ui';
 import { PortalRole } from '@xyratech/shared-types/portal';
 import { PortalProvider, usePortal } from '../providers/PortalProvider';
 import { PortalShell } from '../../layouts/PortalLayout/PortalShell';
@@ -111,6 +112,20 @@ const RouteFallback: React.FC = () => (
   </Box>
 );
 
+const PortalFeatureRoute: React.FC<{
+  featureKey: string;
+  moduleName: string;
+  children: React.ReactNode;
+}> = ({ featureKey, moduleName, children }) => {
+  const { user, hasFeature } = usePortal();
+  const navigate = useNavigate();
+  if (!hasFeature(featureKey)) {
+    const home = user?.role === 'STUDENT' ? '/portal/student/dashboard' : '/portal/parent/dashboard';
+    return <FeatureDisabledState moduleName={moduleName} onBack={() => navigate(home)} />;
+  }
+  return <>{children}</>;
+};
+
 export const PortalRouter: React.FC = () => (
   <PortalProvider>
     <React.Suspense fallback={<RouteFallback />}>
@@ -135,18 +150,18 @@ export const PortalRouter: React.FC = () => (
           <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="dashboard" element={<ParentDashboardPage />} />
           <Route path="children" element={<MyChildrenPage />} />
-          <Route path="student-profile" element={<StudentProfileViewPage />} />
-          <Route path="attendance" element={<AttendancePage />} />
-          <Route path="examinations" element={<ExaminationsPage mode="examinations" />} />
-          <Route path="timetable" element={<TimetablePage />} />
-          <Route path="homework" element={<HomeworkPage />} />
-          <Route path="resources" element={<LearningResourcesPage />} />
-          <Route path="fees" element={<FeesPaymentsPage />} />
-          <Route path="payment-history" element={<PaymentHistoryPage />} />
-          <Route path="transport" element={<TransportPage />} />
+          <Route path="student-profile" element={<PortalFeatureRoute featureKey="students.manage" moduleName="Student Management"><StudentProfileViewPage /></PortalFeatureRoute>} />
+          <Route path="attendance" element={<PortalFeatureRoute featureKey="attendance.manage" moduleName="Attendance Management"><AttendancePage /></PortalFeatureRoute>} />
+          <Route path="examinations" element={<PortalFeatureRoute featureKey="exams.manage" moduleName="Examinations & Results"><ExaminationsPage mode="examinations" /></PortalFeatureRoute>} />
+          <Route path="timetable" element={<PortalFeatureRoute featureKey="timetable.manage" moduleName="Timetable Engine"><TimetablePage /></PortalFeatureRoute>} />
+          <Route path="homework" element={<PortalFeatureRoute featureKey="homework.manage" moduleName="Homework & Assignments"><HomeworkPage /></PortalFeatureRoute>} />
+          <Route path="resources" element={<PortalFeatureRoute featureKey="academics.manage" moduleName="Classes & Curriculum"><LearningResourcesPage /></PortalFeatureRoute>} />
+          <Route path="fees" element={<PortalFeatureRoute featureKey="finance.fees" moduleName="Fees & Collection"><FeesPaymentsPage /></PortalFeatureRoute>} />
+          <Route path="payment-history" element={<PortalFeatureRoute featureKey="finance.fees" moduleName="Fees & Collection"><PaymentHistoryPage /></PortalFeatureRoute>} />
+          <Route path="transport" element={<PortalFeatureRoute featureKey="transport.manage" moduleName="Transport & Safety"><TransportPage /></PortalFeatureRoute>} />
           <Route path="events" element={<SchoolEventsPage />} />
-          <Route path="announcements" element={<AnnouncementsPage />} />
-          <Route path="communication" element={<CommunicationPage />} />
+          <Route path="announcements" element={<PortalFeatureRoute featureKey="communication.manage" moduleName="Communication Hub"><AnnouncementsPage /></PortalFeatureRoute>} />
+          <Route path="communication" element={<PortalFeatureRoute featureKey="communication.manage" moduleName="Communication Hub"><CommunicationPage /></PortalFeatureRoute>} />
           <Route path="account" element={<MyAccountPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="support" element={<HelpSupportPage />} />
@@ -165,17 +180,17 @@ export const PortalRouter: React.FC = () => (
         >
           <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="dashboard" element={<StudentDashboardPage />} />
-          <Route path="timetable" element={<TimetablePage />} />
-          <Route path="subjects" element={<SubjectsPage />} />
-          <Route path="homework" element={<HomeworkPage />} />
-          <Route path="materials" element={<LearningResourcesPage />} />
-          <Route path="attendance" element={<AttendancePage />} />
-          <Route path="results" element={<ExaminationsPage mode="results" />} />
-          <Route path="progress" element={<ExaminationsPage mode="progress" />} />
-          <Route path="report-cards" element={<ExaminationsPage mode="report-cards" />} />
-          <Route path="announcements" element={<AnnouncementsPage />} />
+          <Route path="timetable" element={<PortalFeatureRoute featureKey="timetable.manage" moduleName="Timetable Engine"><TimetablePage /></PortalFeatureRoute>} />
+          <Route path="subjects" element={<PortalFeatureRoute featureKey="academics.manage" moduleName="Classes & Curriculum"><SubjectsPage /></PortalFeatureRoute>} />
+          <Route path="homework" element={<PortalFeatureRoute featureKey="homework.manage" moduleName="Homework & Assignments"><HomeworkPage /></PortalFeatureRoute>} />
+          <Route path="materials" element={<PortalFeatureRoute featureKey="academics.manage" moduleName="Classes & Curriculum"><LearningResourcesPage /></PortalFeatureRoute>} />
+          <Route path="attendance" element={<PortalFeatureRoute featureKey="attendance.manage" moduleName="Attendance Management"><AttendancePage /></PortalFeatureRoute>} />
+          <Route path="results" element={<PortalFeatureRoute featureKey="exams.manage" moduleName="Examinations & Results"><ExaminationsPage mode="results" /></PortalFeatureRoute>} />
+          <Route path="progress" element={<PortalFeatureRoute featureKey="exams.manage" moduleName="Examinations & Results"><ExaminationsPage mode="progress" /></PortalFeatureRoute>} />
+          <Route path="report-cards" element={<PortalFeatureRoute featureKey="exams.manage" moduleName="Examinations & Results"><ExaminationsPage mode="report-cards" /></PortalFeatureRoute>} />
+          <Route path="announcements" element={<PortalFeatureRoute featureKey="communication.manage" moduleName="Communication Hub"><AnnouncementsPage /></PortalFeatureRoute>} />
           <Route path="events" element={<SchoolEventsPage />} />
-          <Route path="transport" element={<TransportPage />} />
+          <Route path="transport" element={<PortalFeatureRoute featureKey="transport.manage" moduleName="Transport & Safety"><TransportPage /></PortalFeatureRoute>} />
           <Route path="profile" element={<StudentProfileViewPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="support" element={<HelpSupportPage />} />

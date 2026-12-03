@@ -1,6 +1,7 @@
 import { PoolClient } from 'pg';
 import { StaffUser } from '@xyratech/shared-types/staff';
 import { withSchoolDb } from '../../services/erpDb';
+import { resolveSchoolEntitlements, WORKFLOW_MODULE_TO_FEATURE } from '../../services/entitlementService';
 
 export interface WorkflowStepDef {
   stepIndex: number;
@@ -223,6 +224,31 @@ export async function submitWorkflowInstance(
       throw new Error(`No active workflow definition found for code ${input.workflowCode}`);
     }
 
+    const mappedFeature = WORKFLOW_MODULE_TO_FEATURE[def.module.toUpperCase()];
+    if (mappedFeature) {
+      const ent = await resolveSchoolEntitlements(actor.schoolId, actor.role, {
+        userId: actor.id,
+        workspaceId: actor.workspaceId,
+        designation: actor.designation,
+      });
+      if (!ent.ok || !ent.bundle.featureMap[mappedFeature]) {
+        const err = new Error(
+          `Workflow unavailable: the "${mappedFeature}" module is disabled for this school or workspace.`
+        ) as Error & { statusCode?: number; code?: string };
+        err.statusCode = 403;
+        err.code = 'FEATURE_DISABLED';
+        throw err;
+      }
+      if (ent.bundle.actionMap[mappedFeature] && !ent.bundle.actionMap[mappedFeature].create) {
+        const err = new Error(
+          `Workflow submission blocked: your workspace does not permit creating items in "${mappedFeature}".`
+        ) as Error & { statusCode?: number; code?: string };
+        err.statusCode = 403;
+        err.code = 'ACTION_NOT_PERMITTED';
+        throw err;
+      }
+    }
+
     const firstStep = def.steps_json[0];
     const dept = input.department || actor.department || null;
 
@@ -375,6 +401,33 @@ export async function actOnWorkflowTask(
       [task.instance_id, actor.schoolId]
     );
     const instance = instRes.rows[0];
+
+    if (instance) {
+      const mappedFeature = WORKFLOW_MODULE_TO_FEATURE[instance.module.toUpperCase()];
+      if (mappedFeature) {
+        const ent = await resolveSchoolEntitlements(actor.schoolId, actor.role, {
+          userId: actor.id,
+          workspaceId: actor.workspaceId,
+          designation: actor.designation,
+        });
+        if (!ent.ok || !ent.bundle.featureMap[mappedFeature]) {
+          const err = new Error(
+            `Workflow task blocked: "${mappedFeature}" module is disabled for this school or workspace.`
+          ) as Error & { statusCode?: number; code?: string };
+          err.statusCode = 403;
+          err.code = 'FEATURE_DISABLED';
+          throw err;
+        }
+        if (action === 'APPROVE' && ent.bundle.actionMap[mappedFeature] && !ent.bundle.actionMap[mappedFeature].approve) {
+          const err = new Error(
+            `Your workspace does not permit approving workflows in "${mappedFeature}".`
+          ) as Error & { statusCode?: number; code?: string };
+          err.statusCode = 403;
+          err.code = 'ACTION_NOT_PERMITTED';
+          throw err;
+        }
+      }
+    }
 
     if (action === 'DELEGATE') {
       if (!opts.delegateToUserId) {

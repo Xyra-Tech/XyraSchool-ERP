@@ -146,6 +146,9 @@ export interface StaffUser {
   schoolName: string;
   schoolCode: string;
   preferredLanguage?: 'en' | 'ta';
+  workspaceId?: string;
+  workspaceCode?: string;
+  workspaceName?: string;
   academicYearId: string;
   academicYear: string;
   departmentId?: string;
@@ -1456,4 +1459,127 @@ export interface TeacherTimetableWorkspaceBundle {
   }>;
   timetableNotifications: TeacherNotificationItem[];
 }
+
+// ==============================================================================
+// Workday-Inspired Feature Management & Configurable Workspaces
+// ==============================================================================
+export type WorkspaceActionKey = 'view' | 'create' | 'edit' | 'approve' | 'publish' | 'export';
+
+export type WorkspaceActionSet = Record<WorkspaceActionKey, boolean>;
+
+export const WORKSPACE_ACTIONS: WorkspaceActionKey[] = [
+  'view',
+  'create',
+  'edit',
+  'approve',
+  'publish',
+  'export',
+];
+
+export const WORKDAY_MODULE_CATEGORIES = [
+  'Academic Management',
+  'Student Management',
+  'Staff Management',
+  'Attendance Management',
+  'Examinations & Results',
+  'Timetable Management',
+  'Admissions',
+  'Fee & Finance Management',
+  'Human Resources',
+  'Payroll',
+  'Library',
+  'Transport',
+  'Hostel',
+  'Inventory',
+  'Communication',
+  'Certificates & Records',
+  'Reports & Analytics',
+] as const;
+
+export interface WorkdayModuleState {
+  key: string;
+  name: string;
+  description: string;
+  moduleCategory: string;
+  dependsOn: string[];
+  activeWorkflowCount: number;
+  platformAvailable: boolean;
+  planAllowed: boolean;
+  planAddon: boolean;
+  groupAllowed: boolean;
+  schoolEnabled: boolean;
+  platformLocked?: boolean;
+  dependencyBlockedBy: string[];
+  workspaceEnabled: boolean;
+  effectiveEnabled: boolean;
+  actions: WorkspaceActionSet;
+  lockReason: string | null;
+}
+
+export interface WorkspaceTemplateConfig {
+  id: string;
+  code: string;
+  name: string;
+  description: string;
+  baseRole: string;
+  isSystem: boolean;
+  isActive: boolean;
+  userCount: number;
+  modules: Record<
+    string,
+    {
+      enabled: boolean;
+      actions: WorkspaceActionSet;
+    }
+  >;
+}
+
+export interface FeatureConfigHistoryEntry {
+  id: number | string;
+  scope: string;
+  targetId: string;
+  targetName?: string | null;
+  featureKey?: string | null;
+  actorEmail?: string | null;
+  actorRole?: string | null;
+  previousValue: Record<string, unknown> | null;
+  newValue: Record<string, unknown> | null;
+  reason?: string | null;
+  createdAt: string;
+}
+
+export interface SchoolFeatureConfigBundle {
+  schoolId: string;
+  schoolName: string;
+  planCode: string;
+  planName: string;
+  group: { id: string; name: string; code: string; status: string } | null;
+  subscriptionStatus: string;
+  readOnlyMode: boolean;
+  hardLocked?: boolean;
+  subscriptionWarning?: string | null;
+  categories: string[];
+  modules: WorkdayModuleState[];
+  workspaces: WorkspaceTemplateConfig[];
+  users: Array<{
+    id: string;
+    fullName: string;
+    email: string;
+    role: string;
+    designation: string;
+    workspaceId: string | null;
+    status: string;
+  }>;
+  userOverrides: Array<{
+    id: string;
+    userId: string;
+    featureKey: string;
+    enabled: boolean | null;
+    actions: Partial<WorkspaceActionSet> | null;
+    reason: string | null;
+    updatedAt: string;
+  }>;
+  history: FeatureConfigHistoryEntry[];
+}
+
 

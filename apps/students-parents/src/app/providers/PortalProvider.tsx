@@ -47,6 +47,7 @@ interface PortalContextValue {
   closeToast: () => void;
   schoolContext: any | null;
   hasFeature: (featureKey: string) => boolean;
+  hasAction: (featureKey: string, action: 'view' | 'create' | 'edit' | 'approve' | 'publish' | 'export') => boolean;
 }
 
 const PortalContext = createContext<PortalContextValue | undefined>(undefined);
@@ -301,13 +302,18 @@ export const PortalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setSchoolContext(null);
       return;
     }
-    portalApi.getSchoolContext().then((ctx) => {
-      setSchoolContext(ctx);
-      if (ctx?.branding && typeof document !== 'undefined') {
-        document.documentElement.style.setProperty('--school-primary', ctx.branding.primaryColor || '#0284c7');
-        document.documentElement.style.setProperty('--school-secondary', ctx.branding.secondaryColor || '#0f172a');
-      }
-    });
+    portalApi
+      .getSchoolContext()
+      .then((ctx) => {
+        setSchoolContext(ctx);
+        if (ctx?.branding && typeof document !== 'undefined') {
+          document.documentElement.style.setProperty('--school-primary', ctx.branding.primaryColor || '#0284c7');
+          document.documentElement.style.setProperty('--school-secondary', ctx.branding.secondaryColor || '#0f172a');
+        }
+      })
+      .catch(() => {
+        setSchoolContext(null);
+      });
   }, [user]);
 
   useEffect(() => {
@@ -347,6 +353,16 @@ export const PortalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [schoolContext]
   );
 
+  const hasAction = useCallback(
+    (featureKey: string, action: 'view' | 'create' | 'edit' | 'approve' | 'publish' | 'export'): boolean => {
+      if (!hasFeature(featureKey)) return false;
+      const act = schoolContext?.actionMap?.[featureKey];
+      if (!act) return true;
+      return Boolean(act[action]);
+    },
+    [schoolContext, hasFeature]
+  );
+
   const unreadNotificationCount = notifications.filter((n) => !n.isRead).length;
 
   return (
@@ -377,6 +393,7 @@ export const PortalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         closeToast,
         schoolContext,
         hasFeature,
+        hasAction,
       }}
     >
       {children}

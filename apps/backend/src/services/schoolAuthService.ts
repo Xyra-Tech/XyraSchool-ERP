@@ -23,6 +23,7 @@ interface DbSchoolUserRow {
   permissions_json: Record<string, boolean> | null;
   preferred_language: string | null;
   linked_student_codes: string[] | null;
+  workspace_id: string | null;
 }
 
 export type DbAuthResult =
@@ -53,7 +54,17 @@ const STAFF_ROLES = new Set<string>([
 
 function buildStaffUserFromDbRow(row: DbSchoolUserRow, effectiveRole: StaffTopRole): StaffUser {
   const perms = row.permissions_json || {};
-  const isPrincipalOrAdmin = effectiveRole === 'PRINCIPAL' || row.is_school_admin;
+  const isPrincipal = effectiveRole === 'PRINCIPAL';
+  const isHod = effectiveRole === 'HOD';
+  const isTeacher = effectiveRole === 'TEACHER';
+  const isAdmin = row.is_school_admin;
+  const isAcademicStaff = isPrincipal || isHod || isTeacher;
+  const isPrincipalOrAdmin = isPrincipal || isAdmin;
+  const effectiveDesignation = row.designation || (isAdmin ? 'School Administrator' : effectiveRole);
+  const isAcadCoord = effectiveDesignation === 'Academic Coordinator';
+  const p = (key: string, defaultVal: boolean): boolean =>
+    perms[key] !== undefined ? Boolean(perms[key]) : defaultVal;
+
   return {
     id: row.id,
     employeeId: row.employee_id || `EMP-${row.id.slice(0, 6).toUpperCase()}`,
@@ -62,7 +73,7 @@ function buildStaffUserFromDbRow(row: DbSchoolUserRow, effectiveRole: StaffTopRo
     email: row.email,
     mobile: row.mobile || '',
     username: row.username || row.email.split('@')[0],
-    designation: row.designation || (row.is_school_admin ? 'School Administrator' : effectiveRole),
+    designation: effectiveDesignation,
     department: row.department || 'Administration',
     qualification: 'B.Ed / M.A.',
     joiningDate: '2026-01-01',
@@ -71,44 +82,45 @@ function buildStaffUserFromDbRow(row: DbSchoolUserRow, effectiveRole: StaffTopRo
     schoolName: row.school_name,
     schoolCode: row.school_code,
     preferredLanguage: row.preferred_language === 'ta' ? 'ta' : 'en',
+    workspaceId: row.workspace_id || undefined,
     academicYearId: 'AY-2026-27',
     academicYear: '2026–2027',
     accountStatus: row.status === 'ACTIVE' ? 'ACTIVE' : 'SUSPENDED',
     assignedClassSections: [],
     assignedSubjectCodes: [],
     permissions: {
-      canMarkAttendance: effectiveRole === 'PRINCIPAL' || Boolean(perms.canMarkAttendance),
-      canSubmitAttendanceCorrection: effectiveRole === 'PRINCIPAL' || Boolean(perms.canSubmitAttendanceCorrection),
-      canCreateAssignments: effectiveRole === 'PRINCIPAL' || Boolean(perms.canCreateAssignments),
-      canEvaluateAssignments: effectiveRole === 'PRINCIPAL' || Boolean(perms.canEvaluateAssignments),
-      canEnterMarks: effectiveRole === 'PRINCIPAL' || Boolean(perms.canEnterMarks),
-      canSubmitMarksForApproval: effectiveRole === 'PRINCIPAL' || Boolean(perms.canSubmitMarksForApproval),
-      canPublishAnnouncements: isPrincipalOrAdmin || Boolean(perms.canPublishAnnouncements),
-      canCommunicateWithParents: isPrincipalOrAdmin || Boolean(perms.canCommunicateWithParents),
-      canViewParentContact: isPrincipalOrAdmin || Boolean(perms.canViewParentContact),
-      canViewDepartmentOverview: effectiveRole === 'PRINCIPAL' || effectiveRole === 'HOD' || Boolean(perms.canViewDepartmentOverview),
-      canApproveDepartmentAttendanceCorrections: effectiveRole === 'PRINCIPAL' || effectiveRole === 'HOD',
-      canApproveDepartmentLeave: effectiveRole === 'PRINCIPAL' || effectiveRole === 'HOD',
-      canReviewDepartmentMarks: effectiveRole === 'PRINCIPAL' || effectiveRole === 'HOD',
-      canReturnDepartmentMarks: effectiveRole === 'PRINCIPAL' || effectiveRole === 'HOD',
-      canSendDepartmentAnnouncements: effectiveRole === 'PRINCIPAL' || effectiveRole === 'HOD',
-      canExportReports: isPrincipalOrAdmin || Boolean(perms.canExportReports),
-      adminDesignation: row.is_school_admin ? 'System Administrator' : undefined,
-      canManageAccounts: row.is_school_admin || Boolean(perms.canManageAccounts),
-      canResetPasswords: row.is_school_admin || Boolean(perms.canResetPasswords),
-      canManageAdmissions: row.is_school_admin || Boolean(perms.canManageAdmissions),
-      canManageStudents: row.is_school_admin || Boolean(perms.canManageStudents),
-      canManageStaffRecords: row.is_school_admin || Boolean(perms.canManageStaffRecords),
-      canManageAcademics: row.is_school_admin || Boolean(perms.canManageAcademics),
-      canManageFees: row.is_school_admin || Boolean(perms.canManageFees),
-      canApplyFeeDiscounts: row.is_school_admin || Boolean(perms.canApplyFeeDiscounts),
-      canManageOperations: row.is_school_admin || Boolean(perms.canManageOperations),
-      canApproveGovernanceRequests: effectiveRole === 'PRINCIPAL' || Boolean(perms.canApproveGovernanceRequests),
-      canManageTimetable: row.is_school_admin || effectiveRole === 'PRINCIPAL' || Boolean(perms.canManageTimetable),
-      canManageHr: row.is_school_admin || Boolean(perms.canManageHr),
-      canPreparePayroll: row.is_school_admin || Boolean(perms.canPreparePayroll),
-      canProcessSalaryPayments: row.is_school_admin || Boolean(perms.canProcessSalaryPayments),
-      canApproveFinalPayroll: effectiveRole === 'MANAGEMENT' || Boolean(perms.canApproveFinalPayroll),
+      canMarkAttendance: p('canMarkAttendance', isAcademicStaff),
+      canSubmitAttendanceCorrection: p('canSubmitAttendanceCorrection', isAcademicStaff),
+      canCreateAssignments: p('canCreateAssignments', isAcademicStaff),
+      canEvaluateAssignments: p('canEvaluateAssignments', isAcademicStaff),
+      canEnterMarks: p('canEnterMarks', isAcademicStaff),
+      canSubmitMarksForApproval: p('canSubmitMarksForApproval', isAcademicStaff),
+      canPublishAnnouncements: p('canPublishAnnouncements', isPrincipalOrAdmin),
+      canCommunicateWithParents: p('canCommunicateWithParents', isPrincipalOrAdmin || isHod || isTeacher),
+      canViewParentContact: p('canViewParentContact', isPrincipalOrAdmin),
+      canViewDepartmentOverview: p('canViewDepartmentOverview', isPrincipal || isHod),
+      canApproveDepartmentAttendanceCorrections: p('canApproveDepartmentAttendanceCorrections', isPrincipal || isHod),
+      canApproveDepartmentLeave: p('canApproveDepartmentLeave', isPrincipal || isHod),
+      canReviewDepartmentMarks: p('canReviewDepartmentMarks', isPrincipal || isHod),
+      canReturnDepartmentMarks: p('canReturnDepartmentMarks', isPrincipal || isHod),
+      canSendDepartmentAnnouncements: p('canSendDepartmentAnnouncements', isPrincipal || isHod),
+      canExportReports: p('canExportReports', isPrincipalOrAdmin || isHod || effectiveRole === 'MANAGEMENT'),
+      adminDesignation: isAdmin ? 'System Administrator' : undefined,
+      canManageAccounts: p('canManageAccounts', isPrincipalOrAdmin),
+      canResetPasswords: p('canResetPasswords', isPrincipalOrAdmin),
+      canManageAdmissions: p('canManageAdmissions', isPrincipalOrAdmin),
+      canManageStudents: p('canManageStudents', isPrincipalOrAdmin),
+      canManageStaffRecords: p('canManageStaffRecords', isPrincipalOrAdmin),
+      canManageAcademics: p('canManageAcademics', isPrincipalOrAdmin || isAcadCoord),
+      canManageFees: p('canManageFees', isPrincipalOrAdmin),
+      canApplyFeeDiscounts: p('canApplyFeeDiscounts', isPrincipalOrAdmin),
+      canManageOperations: p('canManageOperations', isPrincipalOrAdmin),
+      canApproveGovernanceRequests: p('canApproveGovernanceRequests', isPrincipal),
+      canManageTimetable: p('canManageTimetable', isPrincipalOrAdmin || isAcadCoord),
+      canManageHr: p('canManageHr', isPrincipalOrAdmin),
+      canPreparePayroll: p('canPreparePayroll', isPrincipalOrAdmin),
+      canProcessSalaryPayments: p('canProcessSalaryPayments', isPrincipalOrAdmin),
+      canApproveFinalPayroll: p('canApproveFinalPayroll', effectiveRole === 'MANAGEMENT' || isPrincipal),
     },
     preferences: {
       emailNotifications: true,
@@ -133,7 +145,7 @@ export async function authenticateDbSchoolUser(
               s.status as school_status, u.email::text, u.full_name, u.password_hash,
               u.status, u.is_school_admin, u.role, u.designation, u.department,
               u.mobile, u.username, u.employee_id, u.permissions_json,
-              u.preferred_language, u.linked_student_codes
+              u.preferred_language, u.linked_student_codes, u.workspace_id::text as workspace_id
        from school_users u
        join schools s on s.id = u.school_id
        where (lower(u.email::text) = $1
@@ -222,7 +234,7 @@ export async function authenticateDbPortalUser(
               s.status as school_status, u.email::text, u.full_name, u.password_hash,
               u.status, u.is_school_admin, u.role, u.designation, u.department,
               u.mobile, u.username, u.employee_id, u.permissions_json,
-              u.preferred_language, u.linked_student_codes
+              u.preferred_language, u.linked_student_codes, u.workspace_id::text as workspace_id
        from school_users u
        join schools s on s.id = u.school_id
        where (lower(u.email::text) = $1
@@ -295,6 +307,7 @@ export async function authenticateDbPortalUser(
         schoolName: matched.school_name,
         schoolCode: matched.school_code,
         preferredLanguage: matched.preferred_language === 'ta' ? 'ta' : 'en',
+        workspaceId: matched.workspace_id || undefined,
         preferences: {
           emailNotifications: true,
           smsAlerts: true,
@@ -360,9 +373,13 @@ export async function resolveDbSchoolSession(
       user_status: string | null;
       school_status: string | null;
       preferred_language: string | null;
+      workspace_id: string | null;
+      user_role_live: string | null;
+      is_school_admin_live: boolean | null;
     }>(
       `select ss.user_json, ss.user_id, ss.school_id, ss.user_type, ss.role, ss.expires_at, ss.revoked_at,
-              u.status as user_status, s.status as school_status, u.preferred_language
+              u.status as user_status, s.status as school_status, u.preferred_language,
+              u.workspace_id::text as workspace_id, u.role as user_role_live, u.is_school_admin as is_school_admin_live
        from school_sessions ss
        left join school_users u on u.id::text = ss.user_id and u.school_id::text = ss.school_id
        left join schools s on s.id::text = ss.school_id or s.code = ss.school_id
@@ -390,6 +407,7 @@ export async function resolveDbSchoolSession(
     const hydrated = {
       ...row.user_json,
       preferredLanguage: row.preferred_language === 'ta' ? 'ta' : (row.user_json.preferredLanguage || 'en'),
+      workspaceId: row.workspace_id !== null ? row.workspace_id : row.user_json.workspaceId,
     };
     return row.user_type === 'PORTAL'
       ? { status: 'ACTIVE', userType: 'PORTAL', portalUser: hydrated as PortalUser }

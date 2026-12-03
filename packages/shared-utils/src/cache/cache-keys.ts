@@ -29,5 +29,8 @@ export const CacheKeys = {
 
   // User / Session Temporary Cache
   userPermissions: (userId: string, schoolId: string) => `user:${userId}:school:${schoolId}:permissions`,
+  schoolEntitlementVersion: (schoolId: string) => `school:${schoolId}:entitlements:v`,
+  schoolEntitlementBundle: (schoolId: string, version: string, scopeKey: string) =>
+    `school:${schoolId}:entitlements:${version}:${scopeKey}`,
   invitationPreview: (tokenHash: string) => `invite:preview:${tokenHash}`,
 } as const;

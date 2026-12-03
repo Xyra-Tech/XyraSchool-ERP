@@ -2899,4 +2899,85 @@ export const staffApi = {
       throwApiError(err, 'Failed to review parent registration');
     }
   },
+
+  // --------------------------------------------------------------------------
+  // Workday-Inspired School Module & Workspace Configuration
+  // --------------------------------------------------------------------------
+  async getFeatureConfig() {
+    try {
+      const res = await http.get('/admin/feature-config');
+      return res.data.data;
+    } catch (err) {
+      throwApiError(err, 'Failed to load modules & workspace configuration');
+    }
+  },
+
+  async updateSchoolModules(
+    updates: Array<{ featureKey: string; enabled: boolean }>,
+    reason?: string
+  ) {
+    try {
+      const res = await http.put('/admin/feature-config/modules', { updates, reason });
+      return res.data.data;
+    } catch (err) {
+      throwApiError(err, 'Failed to update school modules');
+    }
+  },
+
+  async createWorkspace(payload: {
+    name: string;
+    description?: string;
+    baseRole: string;
+    cloneFromWorkspaceId?: string;
+  }) {
+    try {
+      const res = await http.post('/admin/feature-config/workspaces', payload);
+      return res.data.data;
+    } catch (err) {
+      throwApiError(err, 'Failed to create custom workspace');
+    }
+  },
+
+  async updateWorkspace(
+    workspaceId: string,
+    payload: Record<string, unknown>,
+    reason?: string
+  ) {
+    try {
+      const res = await http.put(`/admin/feature-config/workspaces/${encodeURIComponent(workspaceId)}`, {
+        ...payload,
+        reason,
+      });
+      return res.data.data;
+    } catch (err) {
+      throwApiError(err, 'Failed to update workspace configuration');
+    }
+  },
+
+  async resetWorkspace(workspaceId: string, reason?: string) {
+    try {
+      const res = await http.post(`/admin/feature-config/workspaces/${encodeURIComponent(workspaceId)}/reset`, {
+        reason,
+      });
+      return res.data.data;
+    } catch (err) {
+      throwApiError(err, 'Failed to restore default workspace');
+    }
+  },
+
+  async updateUserWorkspacePermissions(
+    userId: string,
+    payload: Record<string, unknown>,
+    reason?: string
+  ) {
+    try {
+      const res = await http.put(`/admin/feature-config/users/${encodeURIComponent(userId)}`, {
+        ...payload,
+        reason,
+      });
+      return res.data.data;
+    } catch (err) {
+      throwApiError(err, 'Failed to update user workspace permissions');
+    }
+  },
 };

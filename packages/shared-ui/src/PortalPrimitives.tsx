@@ -694,3 +694,45 @@ export const ReportCardDialog: React.FC<{
     </Dialog>
   );
 };
+
+// ------------------------------------------------------------------------------
+// Disabled Feature / Module Access Blocked Card
+// ------------------------------------------------------------------------------
+export const FeatureDisabledState: React.FC<{
+  moduleName?: string;
+  message?: string;
+  onBack?: () => void;
+}> = ({ moduleName, message, onBack }) => {
+  const { t } = useLanguage();
+  return (
+    <Card sx={{ maxWidth: 620, mx: 'auto', mt: 4, borderRadius: 2.5, border: '1px solid #e2e8f0', boxShadow: 'none' }}>
+      <CardContent sx={{ p: 4, textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1.5 }}>
+        <Box
+          sx={{
+            width: 52,
+            height: 52,
+            borderRadius: '50%',
+            bgcolor: '#fef3c7',
+            color: '#d97706',
+            display: 'grid',
+            placeItems: 'center',
+          }}
+        >
+          <LockIcon />
+        </Box>
+        <Typography variant="h6" fontWeight={700}>
+          {moduleName ? `${t(moduleName)} · ${t('Module Disabled')}` : t('Module Disabled')}
+        </Typography>
+        <Typography variant="body2" color="text.secondary">
+          {message ||
+            t('This module is currently disabled for your school or workspace. Existing records remain safely preserved.')}
+        </Typography>
+        {onBack && (
+          <Button variant="contained" onClick={onBack} sx={{ mt: 1 }}>
+            {t('Return to Dashboard')}
+          </Button>
+        )}
+      </CardContent>
+    </Card>
+  );
+};

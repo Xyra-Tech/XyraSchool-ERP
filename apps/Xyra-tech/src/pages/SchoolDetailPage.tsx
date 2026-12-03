@@ -5,7 +5,6 @@ import {
   Box,
   Button,
   Card,
-  Checkbox,
   Chip,
   CircularProgress,
   Dialog,
@@ -15,7 +14,6 @@ import {
   Divider,
   FormControlLabel,
   IconButton,
-  ListItemText,
   MenuItem,
   Stack,
   Switch,
@@ -27,8 +25,7 @@ import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
 import EditRoundedIcon from '@mui/icons-material/EditRounded';
 import SendRoundedIcon from '@mui/icons-material/SendRounded';
-import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
-import { useLanguage } from '@xyratech/shared-ui';
+import { WorkdayFeatureConfigurator, useLanguage } from '@xyratech/shared-ui';
 import { api, ApiError } from '../api';
 import type { Invitation, SchoolDetail } from '../types';
 import { EmptyState, StatusChip, actionLabel, formatDate, formatDateTime } from '../components/shared';
@@ -99,6 +96,7 @@ export function SchoolDetailPage() {
   const [editOpen, setEditOpen] = useState(false);
   const [editForm, setEditForm] = useState(EMPTY_EDIT);
   const [entitlements, setEntitlements] = useState<any | null>(null);
+  const [featureConfig, setFeatureConfig] = useState<any | null>(null);
   const [brandForm, setBrandForm] = useState({
     displayName: '',
     logoUrl: '',
@@ -116,21 +114,18 @@ export function SchoolDetailPage() {
     gracePeriodDays: 7,
     readOnlyInOverdue: true,
   });
-  const [roleForm, setRoleForm] = useState({
-    featureKey: 'finance.fees',
-    roles: ['TEACHER'] as string[],
-    enabled: false,
-    expiresAt: '',
-    reason: '',
-  });
 
   const load = useCallback(async () => {
     try {
-      const [result, entRes] = await Promise.all([
+      const [result, entRes, cfgRes] = await Promise.all([
         api.get<{ data: SchoolDetail }>(`/schools/${schoolId}`),
         api.get<{ data: any }>(`/schools/${schoolId}/entitlements`).catch(() => ({ data: null })),
+        api.get<{ data: any }>(`/schools/${schoolId}/feature-config`).catch(() => ({ data: null })),
       ]);
       setDetail(result.data);
+      if (cfgRes?.data) {
+        setFeatureConfig(cfgRes.data);
+      }
       if (entRes.data) {
         setEntitlements(entRes.data);
         setBrandForm({
@@ -646,189 +641,6 @@ export function SchoolDetailPage() {
               >
                 {t('Update subscription')}
               </Button>
-
-              {entitlements?.catalog && (
-                <>
-                  <Divider sx={{ my: 0.5 }} />
-                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700 }}>
-                    {t('FEATURE ACCESS OVERRIDES (EFFECTIVE)')}
-                  </Typography>
-                  <Box sx={{ maxHeight: 240, overflowY: 'auto' }}>
-                    {entitlements.catalog.map((feat: any) => {
-                      const enabled = Boolean(entitlements.schoolFeatureMap?.[feat.key] ?? entitlements.featureMap?.[feat.key]);
-                      return (
-                        <Stack key={feat.key} direction="row" justifyContent="space-between" alignItems="center" sx={{ py: 0.5 }}>
-                          <Box>
-                            <Typography variant="body2" fontWeight={600}>{t(feat.name)}</Typography>
-                            <Typography variant="caption" color="text.secondary">{feat.key}</Typography>
-                          </Box>
-                          <Switch
-                            size="small"
-                            checked={enabled}
-                            onChange={async (_, checked) => {
-                              setBusy(true);
-                              try {
-                                await api.put(`/schools/${schoolId}/overrides`, {
-                                  featureKey: feat.key,
-                                  enabled: checked,
-                                  reason: `Super Admin toggled ${feat.key} to ${checked}`,
-                                });
-                                await load();
-                              } catch (err) {
-                                setError(err instanceof ApiError ? err.message : t('Override failed'));
-                              } finally {
-                                setBusy(false);
-                              }
-                            }}
-                          />
-                        </Stack>
-                      );
-                    })}
-                  </Box>
-
-                  <Divider sx={{ my: 0.5 }} />
-                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700 }}>
-                    {t('ROLE-BASED FEATURE RESTRICTIONS')}
-                  </Typography>
-                  <TextField
-                    select
-                    size="small"
-                    label={t('Feature')}
-                    value={roleForm.featureKey}
-                    onChange={(e) => setRoleForm({ ...roleForm, featureKey: e.target.value })}
-                  >
-                    {entitlements.catalog.map((feat: any) => (
-                      <MenuItem key={feat.key} value={feat.key}>{t(feat.name)} ({feat.key})</MenuItem>
-                    ))}
-                  </TextField>
-                  <TextField
-                    select
-                    size="small"
-                    label={t('Roles')}
-                    SelectProps={{
-                      multiple: true,
-                      renderValue: (selected) => (selected as string[]).join(', '),
-                    }}
-                    value={roleForm.roles}
-                    onChange={(e) => setRoleForm({ ...roleForm, roles: typeof e.target.value === 'string' ? e.target.value.split(',') : e.target.value })}
-                  >
-                    {['PRINCIPAL', 'HOD', 'TEACHER', 'ADMINISTRATIVE_STAFF', 'OTHER_STAFF', 'MANAGEMENT', 'PARENT', 'STUDENT'].map((r) => (
-                      <MenuItem key={r} value={r}>
-                        <Checkbox checked={roleForm.roles.includes(r)} size="small" />
-                        <ListItemText primary={r} />
-                      </MenuItem>
-                    ))}
-                  </TextField>
-                  <Stack direction="row" spacing={1.5} alignItems="center">
-                    <FormControlLabel
-                      control={
-                        <Switch
-                          size="small"
-                          checked={roleForm.enabled}
-                          onChange={(_, checked) => setRoleForm({ ...roleForm, enabled: checked })}
-                        />
-                      }
-                      label={<Typography variant="caption">{roleForm.enabled ? t('Enabled') : t('Disabled')}</Typography>}
-                    />
-                    <TextField
-                      size="small"
-                      type="date"
-                      label={t('Expiry date (optional)')}
-                      InputLabelProps={{ shrink: true }}
-                      value={roleForm.expiresAt}
-                      onChange={(e) => setRoleForm({ ...roleForm, expiresAt: e.target.value })}
-                      fullWidth
-                    />
-                  </Stack>
-                  <TextField
-                    size="small"
-                    label={t('Reason')}
-                    placeholder={t('e.g. Finance module restricted to Principal & Office Admin')}
-                    value={roleForm.reason}
-                    onChange={(e) => setRoleForm({ ...roleForm, reason: e.target.value })}
-                  />
-                  <Button
-                    variant="contained"
-                    size="small"
-                    disabled={busy || roleForm.roles.length === 0}
-                    onClick={async () => {
-                      setBusy(true);
-                      try {
-                        await api.put(`/schools/${schoolId}/role-restrictions`, {
-                          ...roleForm,
-                          expiresAt: roleForm.expiresAt ? new Date(roleForm.expiresAt).toISOString() : null,
-                        });
-                        setNotice(t('Role restriction saved.'));
-                        setRoleForm((prev) => ({ ...prev, reason: '' }));
-                        await load();
-                      } catch (err) {
-                        setError(err instanceof ApiError ? err.message : t('Role restriction failed'));
-                      } finally {
-                        setBusy(false);
-                      }
-                    }}
-                  >
-                    {t('Apply role restriction')}
-                  </Button>
-
-                  {(entitlements.roleRestrictions || []).length > 0 && (
-                    <Stack spacing={0.8} sx={{ mt: 0.5 }}>
-                      {entitlements.roleRestrictions.map((rr: any) => (
-                        <Stack
-                          key={rr.id}
-                          direction="row"
-                          justifyContent="space-between"
-                          alignItems="center"
-                          sx={{ p: 1, borderRadius: 1.5, bgcolor: '#f8fafc', border: '1px solid #e2e8f0' }}
-                        >
-                          <Box sx={{ minWidth: 0 }}>
-                            <Typography variant="caption" fontWeight={700} display="block">
-                              {rr.role_code} · {rr.feature_key} ({rr.enabled ? t('Enabled') : t('Disabled')})
-                            </Typography>
-                            {rr.reason && (
-                              <Typography variant="caption" color="text.secondary" display="block">
-                                {rr.reason}
-                              </Typography>
-                            )}
-                          </Box>
-                          <IconButton
-                            size="small"
-                            onClick={async () => {
-                              setBusy(true);
-                              try {
-                                await api.del(`/schools/${schoolId}/role-restrictions`, {
-                                  featureKey: rr.feature_key,
-                                  roleCode: rr.role_code,
-                                });
-                                await load();
-                              } finally {
-                                setBusy(false);
-                              }
-                            }}
-                          >
-                            <DeleteOutlineRoundedIcon fontSize="small" />
-                          </IconButton>
-                        </Stack>
-                      ))}
-                    </Stack>
-                  )}
-
-                  {(entitlements.roleRestrictionHistory || []).length > 0 && (
-                    <Box sx={{ mt: 1 }}>
-                      <Typography variant="caption" color="text.secondary" fontWeight={700}>
-                        {t('ROLE CHANGE HISTORY')}
-                      </Typography>
-                      <Stack spacing={0.5} sx={{ mt: 0.5, maxHeight: 140, overflowY: 'auto' }}>
-                        {entitlements.roleRestrictionHistory.slice(0, 10).map((h: any) => (
-                          <Typography key={h.id} variant="caption" color="text.secondary">
-                            {h.role_code} · {h.feature_key} → {h.enabled ? t('Enabled') : t('Disabled')} ({h.actor_email || 'Admin'}) · {formatDateTime(h.created_at)}
-                          </Typography>
-                        ))}
-                      </Stack>
-                    </Box>
-                  )}
-                </>
-              )}
             </Box>
           </Card>
 
@@ -863,6 +675,75 @@ export function SchoolDetailPage() {
           </Card>
         </Stack>
       </Box>
+
+      {featureConfig && (
+        <Box sx={{ mt: 3 }}>
+          <WorkdayFeatureConfigurator
+            config={featureConfig}
+            mode="superAdmin"
+            busy={busy}
+            onSaveModules={async (updates, reason) => {
+              setBusy(true);
+              try {
+                const res = await api.put<{ data: any }>(`/schools/${schoolId}/modules`, { updates, reason });
+                if (res.data) setFeatureConfig(res.data);
+                setNotice(t('Module configuration saved cleanly.'));
+                await load();
+              } finally {
+                setBusy(false);
+              }
+            }}
+            onCreateWorkspace={async (payload) => {
+              setBusy(true);
+              try {
+                const res = await api.post<{ data: any }>(`/schools/${schoolId}/workspaces`, payload);
+                if (res.data) setFeatureConfig(res.data);
+                setNotice(t('Custom workspace created.'));
+              } finally {
+                setBusy(false);
+              }
+            }}
+            onSaveWorkspace={async (workspaceId, payload, reason) => {
+              setBusy(true);
+              try {
+                const res = await api.put<{ data: any }>(`/schools/${schoolId}/workspaces/${workspaceId}`, {
+                  ...payload,
+                  reason,
+                });
+                if (res.data) setFeatureConfig(res.data);
+                setNotice(t('Workspace configuration updated.'));
+              } finally {
+                setBusy(false);
+              }
+            }}
+            onResetWorkspace={async (workspaceId, reason) => {
+              setBusy(true);
+              try {
+                const res = await api.post<{ data: any }>(`/schools/${schoolId}/workspaces/${workspaceId}/reset`, {
+                  reason,
+                });
+                if (res.data) setFeatureConfig(res.data);
+                setNotice(t('Workspace restored to default template.'));
+              } finally {
+                setBusy(false);
+              }
+            }}
+            onSaveUserPermissions={async (userId, payload, reason) => {
+              setBusy(true);
+              try {
+                const res = await api.put<{ data: any }>(`/schools/${schoolId}/users/${userId}/permissions`, {
+                  ...payload,
+                  reason,
+                });
+                if (res.data) setFeatureConfig(res.data);
+                setNotice(t('User permissions and workspace updated.'));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          />
+        </Box>
+      )}
 
       <Dialog open={editOpen} onClose={() => setEditOpen(false)} maxWidth="sm" fullWidth>
         <DialogTitle>Edit school profile</DialogTitle>

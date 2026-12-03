@@ -657,7 +657,10 @@ export function createPortalApp(store: PortalStateStore = createPortalStateStore
   // Dynamic School Branding & Role-Scoped Entitlements for Parent/Student Portal
   app.get('/api/v1/portal/school-context', requirePortalAuth, async (req, res) => {
     const actor = req.portalUser!;
-    const result = await resolveSchoolEntitlements(actor.schoolId || actor.schoolCode, actor.role);
+    const result = await resolveSchoolEntitlements(actor.schoolId || actor.schoolCode, actor.role, {
+      userId: actor.id,
+      workspaceId: actor.workspaceId,
+    });
     if (!result.ok) {
       res.status(result.code === 'DB_UNAVAILABLE' ? 503 : 403).json({
         success: false,
@@ -835,8 +838,8 @@ export function createPortalApp(store: PortalStateStore = createPortalStateStore
   app.get(
     '/api/v1/portal/students/:studentId/fees',
     requirePortalAuth,
-    requireFeatureEntitlement('finance.fees', { allowReadInOverdue: true }),
     requireRole('PARENT'),
+    requireFeatureEntitlement('finance.fees', { allowReadInOverdue: true }),
     (req, res) => {
       const record = resolveAuthorizedStudent(req, res);
       if (!record) return;
@@ -848,8 +851,8 @@ export function createPortalApp(store: PortalStateStore = createPortalStateStore
   app.get(
     '/api/v1/portal/students/:studentId/communications',
     requirePortalAuth,
-    requireFeatureEntitlement('communication.manage', { allowReadInOverdue: true }),
     requireRole('PARENT'),
+    requireFeatureEntitlement('communication.manage', { allowReadInOverdue: true }),
     (req, res) => {
       const record = resolveAuthorizedStudent(req, res);
       if (!record) return;
@@ -861,6 +864,7 @@ export function createPortalApp(store: PortalStateStore = createPortalStateStore
     '/api/v1/portal/communications',
     requirePortalAuth,
     requireRole('PARENT'),
+    requireFeatureEntitlement('communication.manage', { mutating: true, action: 'create' }),
     (req, res) => {
       const parsed = SendMessageSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -901,6 +905,7 @@ export function createPortalApp(store: PortalStateStore = createPortalStateStore
   app.post(
     '/api/v1/portal/students/:studentId/homework/:homeworkId/submit',
     requirePortalAuth,
+    requireFeatureEntitlement('homework.manage', { mutating: true, action: 'create' }),
     (req, res) => {
       const record = resolveAuthorizedStudent(req, res);
       if (!record) return;

@@ -52,7 +52,12 @@ import { registerCentralWorkflowRoutes } from '../workflow/workflowRoutes';
 import { registerAdmissionsAndStudent360Routes } from '../admissions/admissionsRoutes';
 import { registerFinanceAndCurriculumRoutes } from '../finance/financeRoutes';
 import { registerErpOperationsRoutes } from '../operations/erpOperationsRoutes';
-import { getSchoolBrandingAndEntitlements, requireFeatureEntitlement, resolveSchoolEntitlements } from '../../services/entitlementService';
+import {
+  getSchoolBrandingAndEntitlements,
+  invalidateSchoolEntitlementCache,
+  requireFeatureEntitlement,
+  resolveSchoolEntitlements,
+} from '../../services/entitlementService';
 import { ownerQuery } from '../platform/db';
 import { hashPassword, verifyPassword } from '../platform/security';
 
@@ -483,7 +488,11 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
   // Dynamic School Branding & Role-Scoped Subscription Entitlements
   app.get('/api/v1/staff/school-context', requireStaffAuth, async (req, res) => {
     const actor = req.staffUser!;
-    const result = await resolveSchoolEntitlements(actor.schoolId, actor.role);
+    const result = await resolveSchoolEntitlements(actor.schoolId, actor.role, {
+      userId: actor.id,
+      workspaceId: actor.workspaceId,
+      designation: actor.designation,
+    });
     if (!result.ok) {
       res.status(result.code === 'DB_UNAVAILABLE' ? 503 : 403).json({
         success: false,
@@ -517,7 +526,12 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
          where id::text = $1 or code = $1`,
         [actor.schoolId, displayName || null, logoUrl || null, primaryColor || null, secondaryColor || null, tagline || null, description || null, website || null, phone || null]
       );
-      const updated = await getSchoolBrandingAndEntitlements(actor.schoolId, actor.role);
+      await invalidateSchoolEntitlementCache(actor.schoolId);
+      const updated = await getSchoolBrandingAndEntitlements(actor.schoolId, actor.role, {
+        userId: actor.id,
+        workspaceId: actor.workspaceId,
+        designation: actor.designation,
+      });
       if (!updated) {
         res.status(404).json({ success: false, message: 'School profile not found.' });
         return;
@@ -641,6 +655,51 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
     res.json({ success: true, message: 'Password reset successfully' });
   });
 
+  // Centralized 6-layer entitlement & workspace/action enforcement (must precede all module handlers)
+  app.use('/api/v1/staff/admin/fees', requireStaffAuth, requireFeatureEntitlement('finance.fees', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/admin/hr/payroll', requireStaffAuth, requireFeatureEntitlement('hr.payroll', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/management/payroll', requireStaffAuth, requireFeatureEntitlement('hr.payroll', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/admin/hr-payroll', requireStaffAuth, requireFeatureEntitlement('hr.manage', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/admin/hr', (req, res, next) => {
+    if (req.path.startsWith('/payroll')) {
+      next();
+      return;
+    }
+    requireStaffAuth(req, res, () => requireFeatureEntitlement('hr.manage', { allowReadInOverdue: true })(req, res, next));
+  });
+  app.use('/api/v1/staff/teacher/leave', requireStaffAuth, requireFeatureEntitlement('hr.manage', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/hod/leave', requireStaffAuth, requireFeatureEntitlement('hr.manage', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/timetable', requireStaffAuth, requireFeatureEntitlement('timetable.manage', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/hod/timetable', requireStaffAuth, requireFeatureEntitlement('timetable.manage', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/hod/department/timetable', requireStaffAuth, requireFeatureEntitlement('timetable.manage', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/teacher/timetable', requireStaffAuth, requireFeatureEntitlement('timetable.manage', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/admin/academics', requireStaffAuth, requireFeatureEntitlement('academics.manage', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/teacher/classes', requireStaffAuth, requireFeatureEntitlement('academics.manage', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/teacher/subjects', requireStaffAuth, requireFeatureEntitlement('academics.manage', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/teacher/lesson-plans', requireStaffAuth, requireFeatureEntitlement('academics.manage', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/teacher/resources', requireStaffAuth, requireFeatureEntitlement('academics.manage', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/admin/students', requireStaffAuth, requireFeatureEntitlement('students.manage', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/students', requireStaffAuth, requireFeatureEntitlement('students.manage', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/teacher/students', requireStaffAuth, requireFeatureEntitlement('students.manage', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/hod/department/students', requireStaffAuth, requireFeatureEntitlement('students.manage', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/teacher/attendance', requireStaffAuth, requireFeatureEntitlement('attendance.manage', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/hod/department/attendance', requireStaffAuth, requireFeatureEntitlement('attendance.manage', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/hod/attendance-corrections', requireStaffAuth, requireFeatureEntitlement('attendance.manage', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/teacher/assignments', requireStaffAuth, requireFeatureEntitlement('homework.manage', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/teacher/assignments-history', requireStaffAuth, requireFeatureEntitlement('homework.manage', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/teacher/examinations', requireStaffAuth, requireFeatureEntitlement('exams.manage', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/hod/department/examinations', requireStaffAuth, requireFeatureEntitlement('exams.manage', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/hod/marks', requireStaffAuth, requireFeatureEntitlement('exams.manage', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/teacher/performance', requireStaffAuth, requireFeatureEntitlement('analytics.view', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/hod/department/reports', requireStaffAuth, requireFeatureEntitlement('analytics.view', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/teacher/announcements', requireStaffAuth, requireFeatureEntitlement('communication.manage', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/teacher/communication', requireStaffAuth, requireFeatureEntitlement('communication.manage', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/hod/department/communication', requireStaffAuth, requireFeatureEntitlement('communication.manage', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/admin/staff', requireStaffAuth, requireFeatureEntitlement('staff.manage', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/admin/assignments', requireStaffAuth, requireFeatureEntitlement('staff.manage', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/admin/operations/certificates', requireStaffAuth, requireFeatureEntitlement('certificates.manage', { allowReadInOverdue: true }));
+  app.use('/api/v1/staff/operations/library', requireStaffAuth, requireFeatureEntitlement('library.manage', { allowReadInOverdue: true }));
+
   // ----------------------------------------------------------------------------
   // Principal Workspace Routes
   // ----------------------------------------------------------------------------
@@ -652,13 +711,19 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
       store.classAttendance,
       store.teacherSubjects
     );
+    const schoolStudents = Object.values(store.students).filter(
+      (s) => (s.schoolId || 'SCH-XYRA-01') === staff.schoolId
+    );
     const totalPresent = classesOverview.reduce((s, c) => s + c.presentToday, 0);
-    const totalStudents = Object.keys(store.students).length;
+    const totalStudents = schoolStudents.length;
+    const schoolClassSections = store.classSections.filter((c) => c.schoolId === staff.schoolId);
 
     const payload: PrincipalDashboardBundle = {
-      totalTeachers: store.staffAccounts.filter((a) => a.user.role === 'TEACHER').length,
+      totalTeachers: store.staffAccounts.filter(
+        (a) => a.user.schoolId === staff.schoolId && a.user.role === 'TEACHER'
+      ).length,
       totalStudents,
-      totalClassSections: CLASS_SECTION_CONFIGS.length,
+      totalClassSections: schoolClassSections.length || (staff.schoolId === 'SCH-XYRA-01' ? CLASS_SECTION_CONFIGS.length : 0),
       overallAttendanceToday:
         totalStudents > 0 ? Math.round((totalPresent / totalStudents) * 100) : 0,
       pendingMarksApprovals: store.teacherExams.filter((e) => e.status === 'Submitted for Approval'),
@@ -667,7 +732,7 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
       recentAnnouncements: store.announcements.slice(0, 4),
       upcomingEvents: store.events.slice(0, 4),
       teacherRoster: store.staffAccounts
-        .filter((a) => a.user.role === 'TEACHER')
+        .filter((a) => a.user.schoolId === staff.schoolId && a.user.role === 'TEACHER')
         .map((a) => ({
           employeeId: a.user.employeeId,
           fullName: a.user.fullName,
@@ -768,7 +833,10 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
 
   app.get('/api/v1/staff/teacher/dashboard', requireStaffAuth, requireAcademicStaff, (req, res) => {
     const staff = req.staffUser!;
-    const tt = store.teacherTimetables[staff.employeeId] || store.teacherTimetables['EMP-TCH-104'] || [];
+    const tt =
+      store.teacherTimetables[staff.employeeId] ||
+      (staff.schoolId === 'SCH-XYRA-01' ? store.teacherTimetables['EMP-TCH-104'] : undefined) ||
+      [];
     const data = buildTeacherDashboardData(
       staff,
       store.students,
@@ -1665,15 +1733,6 @@ export function registerStaffRoutes(app: Express, store: PortalStateStore): void
     );
     res.json({ success: true, message: 'Staff password updated successfully' });
   });
-
-  // Central fail-closed feature & role entitlement enforcement for existing staff/admin/payroll/timetable routes
-  app.use('/api/v1/staff/admin/fees', requireStaffAuth, requireFeatureEntitlement('finance.fees', { allowReadInOverdue: true }));
-  app.use('/api/v1/staff/admin/hr/payroll', requireStaffAuth, requireFeatureEntitlement('hr.payroll', { allowReadInOverdue: true }));
-  app.use('/api/v1/staff/management/payroll', requireStaffAuth, requireFeatureEntitlement('hr.payroll', { allowReadInOverdue: true }));
-  app.use('/api/v1/staff/timetable', requireStaffAuth, requireFeatureEntitlement('timetable.manage', { allowReadInOverdue: true }));
-  app.use('/api/v1/staff/hod/timetable', requireStaffAuth, requireFeatureEntitlement('timetable.manage', { allowReadInOverdue: true }));
-  app.use('/api/v1/staff/teacher/timetable', requireStaffAuth, requireFeatureEntitlement('timetable.manage', { allowReadInOverdue: true }));
-  app.use('/api/v1/staff/admin/academics/rollover', requireStaffAuth, requireFeatureEntitlement('academics.manage'));
 
   // Mount HOD, Class Teacher, Leave, Assignments & Audit routes
   registerHodAndWorkspaceRoutes(app, store, requireStaffAuth);

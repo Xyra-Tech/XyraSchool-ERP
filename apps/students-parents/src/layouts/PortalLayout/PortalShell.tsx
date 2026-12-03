@@ -85,11 +85,11 @@ const PARENT_NAV: NavGroup[] = [
   {
     heading: 'ACADEMICS',
     items: [
-      { label: 'Attendance', path: '/portal/parent/attendance', icon: <AttendanceIcon fontSize="small" /> },
-      { label: 'Examinations & Results', path: '/portal/parent/examinations', icon: <ExamsIcon fontSize="small" /> },
-      { label: 'Timetable', path: '/portal/parent/timetable', icon: <TimetableIcon fontSize="small" /> },
-      { label: 'Homework & Assignments', path: '/portal/parent/homework', icon: <HomeworkIcon fontSize="small" /> },
-      { label: 'Learning Resources', path: '/portal/parent/resources', icon: <ResourcesIcon fontSize="small" /> },
+      { label: 'Attendance', path: '/portal/parent/attendance', icon: <AttendanceIcon fontSize="small" />, featureKey: 'attendance.manage' },
+      { label: 'Examinations & Results', path: '/portal/parent/examinations', icon: <ExamsIcon fontSize="small" />, featureKey: 'exams.manage' },
+      { label: 'Timetable', path: '/portal/parent/timetable', icon: <TimetableIcon fontSize="small" />, featureKey: 'timetable.manage' },
+      { label: 'Homework & Assignments', path: '/portal/parent/homework', icon: <HomeworkIcon fontSize="small" />, featureKey: 'homework.manage' },
+      { label: 'Learning Resources', path: '/portal/parent/resources', icon: <ResourcesIcon fontSize="small" />, featureKey: 'academics.manage' },
     ],
   },
   {
@@ -104,8 +104,8 @@ const PARENT_NAV: NavGroup[] = [
     items: [
       { label: 'Transport Information', path: '/portal/parent/transport', icon: <TransportIcon fontSize="small" />, featureKey: 'transport.manage' },
       { label: 'School Events', path: '/portal/parent/events', icon: <EventsIcon fontSize="small" /> },
-      { label: 'Announcements', path: '/portal/parent/announcements', icon: <AnnouncementsIcon fontSize="small" /> },
-      { label: 'Communication', path: '/portal/parent/communication', icon: <CommunicationIcon fontSize="small" />, featureKey: 'communications.manage' },
+      { label: 'Announcements', path: '/portal/parent/announcements', icon: <AnnouncementsIcon fontSize="small" />, featureKey: 'communication.manage' },
+      { label: 'Communication', path: '/portal/parent/communication', icon: <CommunicationIcon fontSize="small" />, featureKey: 'communication.manage' },
     ],
   },
   {
@@ -127,24 +127,24 @@ const STUDENT_NAV: NavGroup[] = [
     heading: 'MY LEARNING',
     items: [
       { label: 'My Timetable', path: '/portal/student/timetable', icon: <TimetableIcon fontSize="small" />, featureKey: 'timetable.manage' },
-      { label: 'My Subjects', path: '/portal/student/subjects', icon: <SubjectsIcon fontSize="small" /> },
-      { label: 'Homework & Assignments', path: '/portal/student/homework', icon: <HomeworkIcon fontSize="small" /> },
-      { label: 'Learning Materials', path: '/portal/student/materials', icon: <ResourcesIcon fontSize="small" /> },
+      { label: 'My Subjects', path: '/portal/student/subjects', icon: <SubjectsIcon fontSize="small" />, featureKey: 'academics.manage' },
+      { label: 'Homework & Assignments', path: '/portal/student/homework', icon: <HomeworkIcon fontSize="small" />, featureKey: 'homework.manage' },
+      { label: 'Learning Materials', path: '/portal/student/materials', icon: <ResourcesIcon fontSize="small" />, featureKey: 'academics.manage' },
     ],
   },
   {
     heading: 'MY PERFORMANCE',
     items: [
-      { label: 'My Attendance', path: '/portal/student/attendance', icon: <AttendanceIcon fontSize="small" /> },
-      { label: 'Examination Results', path: '/portal/student/results', icon: <ExamsIcon fontSize="small" /> },
-      { label: 'Academic Progress', path: '/portal/student/progress', icon: <ProgressIcon fontSize="small" /> },
-      { label: 'Report Cards', path: '/portal/student/report-cards', icon: <ReportCardIcon fontSize="small" /> },
+      { label: 'My Attendance', path: '/portal/student/attendance', icon: <AttendanceIcon fontSize="small" />, featureKey: 'attendance.manage' },
+      { label: 'Examination Results', path: '/portal/student/results', icon: <ExamsIcon fontSize="small" />, featureKey: 'exams.manage' },
+      { label: 'Academic Progress', path: '/portal/student/progress', icon: <ProgressIcon fontSize="small" />, featureKey: 'exams.manage' },
+      { label: 'Report Cards', path: '/portal/student/report-cards', icon: <ReportCardIcon fontSize="small" />, featureKey: 'exams.manage' },
     ],
   },
   {
     heading: 'SCHOOL',
     items: [
-      { label: 'Announcements', path: '/portal/student/announcements', icon: <AnnouncementsIcon fontSize="small" /> },
+      { label: 'Announcements', path: '/portal/student/announcements', icon: <AnnouncementsIcon fontSize="small" />, featureKey: 'communication.manage' },
       { label: 'School Events', path: '/portal/student/events', icon: <EventsIcon fontSize="small" /> },
       { label: 'Transport Information', path: '/portal/student/transport', icon: <TransportIcon fontSize="small" />, featureKey: 'transport.manage' },
     ],
@@ -234,21 +234,22 @@ export const PortalShell: React.FC = () => {
     ? ['ALL', 'Attendance', 'Homework', 'Fees', 'Examinations', 'Results', 'Announcements', 'Events']
     : ['ALL', 'Attendance', 'Homework', 'Examinations', 'Results', 'Announcements', 'Events'];
 
-  const bottomNavItems = isParent
+  const bottomNavItems = (isParent
     ? [
         { label: 'Home', path: '/portal/parent/dashboard', icon: <DashboardIcon /> },
         { label: 'Children', path: '/portal/parent/children', icon: <ChildrenIcon /> },
-        { label: 'Attendance', path: '/portal/parent/attendance', icon: <AttendanceIcon /> },
-        { label: 'Fees', path: '/portal/parent/fees', icon: <FeesIcon /> },
-        { label: 'Notices', path: '/portal/parent/announcements', icon: <AnnouncementsIcon /> },
+        { label: 'Attendance', path: '/portal/parent/attendance', icon: <AttendanceIcon />, featureKey: 'attendance.manage' },
+        { label: 'Fees', path: '/portal/parent/fees', icon: <FeesIcon />, featureKey: 'finance.fees' },
+        { label: 'Notices', path: '/portal/parent/announcements', icon: <AnnouncementsIcon />, featureKey: 'communication.manage' },
       ]
     : [
         { label: 'Home', path: '/portal/student/dashboard', icon: <DashboardIcon /> },
-        { label: 'Timetable', path: '/portal/student/timetable', icon: <TimetableIcon /> },
-        { label: 'Homework', path: '/portal/student/homework', icon: <HomeworkIcon /> },
-        { label: 'Results', path: '/portal/student/results', icon: <ExamsIcon /> },
+        { label: 'Timetable', path: '/portal/student/timetable', icon: <TimetableIcon />, featureKey: 'timetable.manage' },
+        { label: 'Homework', path: '/portal/student/homework', icon: <HomeworkIcon />, featureKey: 'homework.manage' },
+        { label: 'Results', path: '/portal/student/results', icon: <ExamsIcon />, featureKey: 'exams.manage' },
         { label: 'Profile', path: '/portal/student/profile', icon: <ProfileIcon /> },
-      ];
+      ]
+  ).filter((item) => !item.featureKey || hasFeature(item.featureKey));
 
   const renderSidebarContent = (collapsed: boolean) => (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>

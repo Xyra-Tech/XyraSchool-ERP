@@ -53,7 +53,7 @@ export function SchoolsPage() {
   const [schools, setSchools] = useState<School[]>([]);
   const [allSchools, setAllSchools] = useState<School[]>([]);
   const [groups, setGroups] = useState<SchoolGroup[]>([]);
-  const [featureCatalog, setFeatureCatalog] = useState<Array<{ key: string; name: string; category: string }>>([]);
+  const [featureCatalog, setFeatureCatalog] = useState<Array<{ key: string; name: string; category: string; module_category?: string }>>([]);
   const [selectedGroup, setSelectedGroup] = useState<SchoolGroup | null>(null);
   const [groupDialogOpen, setGroupDialogOpen] = useState(false);
   const [groupForm, setGroupForm] = useState({
@@ -74,7 +74,7 @@ export function SchoolsPage() {
     try {
       const [gRes, catRes, sRes] = await Promise.all([
         api.get<{ data: SchoolGroup[] }>('/groups'),
-        api.get<{ data: Array<{ key: string; name: string; category: string }> }>('/plans/features'),
+        api.get<{ data: Array<{ key: string; name: string; category: string; module_category?: string }> }>('/plans/features'),
         api.get<{ data: School[] }>('/schools'),
       ]);
       setGroups(gRes.data);
@@ -287,16 +287,16 @@ export function SchoolsPage() {
                 </Stack>
 
                 <Divider />
-                <Typography variant="caption" fontWeight={700} color="text.secondary">{t('GROUP FEATURE SETTINGS')}</Typography>
-                <Box sx={{ maxHeight: 240, overflowY: 'auto' }}>
+                <Typography variant="caption" fontWeight={700} color="text.secondary">{t('GROUP MODULE RESTRICTIONS')}</Typography>
+                <Box sx={{ maxHeight: 280, overflowY: 'auto' }}>
                   {featureCatalog.map((feat) => {
                     const setting = selectedGroup.features.find((f) => f.feature_key === feat.key);
                     const checked = setting ? setting.enabled : true;
                     return (
-                      <Stack key={feat.key} direction="row" justifyContent="space-between" alignItems="center" sx={{ py: 0.4 }}>
+                      <Stack key={feat.key} direction="row" justifyContent="space-between" alignItems="center" sx={{ py: 0.5 }}>
                         <Box>
                           <Typography variant="body2" fontWeight={600}>{t(feat.name)}</Typography>
-                          <Typography variant="caption" color="text.secondary">{feat.key}</Typography>
+                          <Typography variant="caption" color="text.secondary">{t(feat.module_category || feat.category)}</Typography>
                         </Box>
                         <Switch
                           size="small"

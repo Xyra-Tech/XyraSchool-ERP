@@ -77,6 +77,7 @@ interface NavGroup {
     path: string;
     icon: React.ReactElement;
     matchPrefix?: string;
+    featureKey?: string;
   }>;
 }
 
@@ -89,25 +90,26 @@ function buildTeacherNavGroups(base: string, classTeacherOf?: string): NavGroup[
     {
       heading: 'MY TEACHING',
       items: [
-        { label: 'My Timetable', path: `${base}/timetable`, icon: <TimetableIcon fontSize="small" /> },
-        { label: 'My Classes', path: `${base}/classes`, icon: <ClassesIcon fontSize="small" /> },
-        { label: 'My Subjects', path: `${base}/subjects`, icon: <SubjectsIcon fontSize="small" /> },
-        { label: 'My Workload & History', path: `${base}/workload`, icon: <WorkloadIcon fontSize="small" /> },
+        { label: 'My Timetable', path: `${base}/timetable`, icon: <TimetableIcon fontSize="small" />, featureKey: 'timetable.manage' },
+        { label: 'My Classes', path: `${base}/classes`, icon: <ClassesIcon fontSize="small" />, featureKey: 'academics.manage' },
+        { label: 'My Subjects', path: `${base}/subjects`, icon: <SubjectsIcon fontSize="small" />, featureKey: 'academics.manage' },
+        { label: 'My Workload & History', path: `${base}/workload`, icon: <WorkloadIcon fontSize="small" />, featureKey: 'academics.manage' },
         { label: 'Teaching Calendar', path: `${base}/events`, icon: <EventsIcon fontSize="small" /> },
       ],
     },
     {
       heading: 'CLASS & SUBJECTS',
       items: [
-        { label: 'Student Directory', path: `${base}/students`, icon: <DirectoryIcon fontSize="small" /> },
+        { label: 'Student Directory', path: `${base}/students`, icon: <DirectoryIcon fontSize="small" />, featureKey: 'students.manage' },
         {
           label: 'Student Profiles',
           path: `${base}/student-profiles`,
           matchPrefix: `${base}/students/`,
           icon: <ProfilesIcon fontSize="small" />,
+          featureKey: 'students.manage',
         },
-        { label: 'Lesson Planning', path: `${base}/lesson-planning`, icon: <LessonPlanIcon fontSize="small" /> },
-        { label: 'Teaching Resources', path: `${base}/resources`, icon: <ResourcesIcon fontSize="small" /> },
+        { label: 'Lesson Planning', path: `${base}/lesson-planning`, icon: <LessonPlanIcon fontSize="small" />, featureKey: 'academics.manage' },
+        { label: 'Teaching Resources', path: `${base}/resources`, icon: <ResourcesIcon fontSize="small" />, featureKey: 'academics.manage' },
       ],
     },
   ];
@@ -120,11 +122,13 @@ function buildTeacherNavGroups(base: string, classTeacherOf?: string): NavGroup[
           label: `Class ${classTeacherOf} Workspace`,
           path: `${base}/class-teacher`,
           icon: <ClassTeacherIcon fontSize="small" />,
+          featureKey: 'academics.manage',
         },
         {
           label: `Class ${classTeacherOf} Students`,
           path: `${base}/students?class=${encodeURIComponent(classTeacherOf)}`,
           icon: <DirectoryIcon fontSize="small" />,
+          featureKey: 'students.manage',
         },
       ],
     });
@@ -134,27 +138,27 @@ function buildTeacherNavGroups(base: string, classTeacherOf?: string): NavGroup[
     {
       heading: 'ATTENDANCE & EXAMS',
       items: [
-        { label: 'Attendance Management', path: `${base}/attendance`, icon: <AttendanceIcon fontSize="small" /> },
-        { label: 'Homework & Assignments', path: `${base}/assignments`, icon: <AssignmentsIcon fontSize="small" /> },
-        { label: 'Assignment Evaluation', path: `${base}/assignment-evaluation`, icon: <EvaluateIcon fontSize="small" /> },
-        { label: 'Examinations & Marks', path: `${base}/examinations`, icon: <ExamsIcon fontSize="small" /> },
-        { label: 'Student Performance', path: `${base}/performance`, icon: <PerformanceIcon fontSize="small" /> },
+        { label: 'Attendance Management', path: `${base}/attendance`, icon: <AttendanceIcon fontSize="small" />, featureKey: 'attendance.manage' },
+        { label: 'Homework & Assignments', path: `${base}/assignments`, icon: <AssignmentsIcon fontSize="small" />, featureKey: 'homework.manage' },
+        { label: 'Assignment Evaluation', path: `${base}/assignment-evaluation`, icon: <EvaluateIcon fontSize="small" />, featureKey: 'homework.manage' },
+        { label: 'Examinations & Marks', path: `${base}/examinations`, icon: <ExamsIcon fontSize="small" />, featureKey: 'exams.manage' },
+        { label: 'Student Performance', path: `${base}/performance`, icon: <PerformanceIcon fontSize="small" />, featureKey: 'analytics.view' },
       ],
     },
     {
       heading: 'COMMUNICATION & LEAVE',
       items: [
-        { label: 'Announcements', path: `${base}/announcements`, icon: <AnnouncementsIcon fontSize="small" /> },
-        { label: 'Parent Communication', path: `${base}/communication`, icon: <CommunicationIcon fontSize="small" /> },
+        { label: 'Announcements', path: `${base}/announcements`, icon: <AnnouncementsIcon fontSize="small" />, featureKey: 'communication.manage' },
+        { label: 'Parent Communication', path: `${base}/communication`, icon: <CommunicationIcon fontSize="small" />, featureKey: 'communication.manage' },
         { label: 'Notifications', path: `${base}/notifications`, icon: <BellIcon fontSize="small" /> },
-        { label: 'Leave & My Attendance', path: `${base}/leave`, icon: <LeaveIcon fontSize="small" /> },
+        { label: 'Leave & My Attendance', path: `${base}/leave`, icon: <LeaveIcon fontSize="small" />, featureKey: 'hr.manage' },
       ],
     },
     {
       heading: 'MY PROFILE',
       items: [
         { label: 'My Profile', path: `${base}/profile`, icon: <MyProfileIcon fontSize="small" /> },
-        { label: 'My Salary & Payslips', path: `${base}/payslips`, icon: <FeesIcon fontSize="small" /> },
+        { label: 'My Salary & Payslips', path: `${base}/payslips`, icon: <FeesIcon fontSize="small" />, featureKey: 'hr.payroll' },
         { label: 'Settings', path: `${base}/settings`, icon: <SettingsIcon fontSize="small" /> },
         { label: 'Help & Support', path: `${base}/support`, icon: <SupportIcon fontSize="small" /> },
       ],
@@ -180,11 +184,13 @@ function buildHodNavGroups(classTeacherOf?: string): NavGroup[] {
                 label: `Class ${classTeacherOf} Workspace`,
                 path: `${teachBase}/class-teacher`,
                 icon: <ClassTeacherIcon fontSize="small" />,
+                featureKey: 'academics.manage',
               },
               {
                 label: `Class ${classTeacherOf} Students`,
                 path: `${teachBase}/students?class=${encodeURIComponent(classTeacherOf)}`,
                 icon: <DirectoryIcon fontSize="small" />,
+                featureKey: 'students.manage',
               },
             ],
           },
@@ -193,14 +199,14 @@ function buildHodNavGroups(classTeacherOf?: string): NavGroup[] {
     {
       heading: 'DEPARTMENT MANAGEMENT',
       items: [
-        { label: 'Department Overview', path: '/staff/hod/department/overview', icon: <DeptIcon fontSize="small" /> },
-        { label: 'Department Teachers', path: '/staff/hod/department/teachers', icon: <DirectoryIcon fontSize="small" /> },
-        { label: 'Department Students', path: '/staff/hod/department/students', icon: <ProfilesIcon fontSize="small" /> },
-        { label: 'Dept Attendance & Leave', path: '/staff/hod/department/attendance', icon: <AttendanceIcon fontSize="small" /> },
-        { label: 'Examination Marks Review', path: '/staff/hod/department/examinations', icon: <EvaluateIcon fontSize="small" /> },
-        { label: 'Department Timetable', path: '/staff/hod/department/timetable', icon: <TimetableIcon fontSize="small" /> },
-        { label: 'Department Reports', path: '/staff/hod/department/reports', icon: <ReportsIcon fontSize="small" /> },
-        { label: 'Department Communication', path: '/staff/hod/department/communication', icon: <CommunicationIcon fontSize="small" /> },
+        { label: 'Department Overview', path: '/staff/hod/department/overview', icon: <DeptIcon fontSize="small" />, featureKey: 'academics.manage' },
+        { label: 'Department Teachers', path: '/staff/hod/department/teachers', icon: <DirectoryIcon fontSize="small" />, featureKey: 'staff.manage' },
+        { label: 'Department Students', path: '/staff/hod/department/students', icon: <ProfilesIcon fontSize="small" />, featureKey: 'students.manage' },
+        { label: 'Dept Attendance & Leave', path: '/staff/hod/department/attendance', icon: <AttendanceIcon fontSize="small" />, featureKey: 'attendance.manage' },
+        { label: 'Examination Marks Review', path: '/staff/hod/department/examinations', icon: <EvaluateIcon fontSize="small" />, featureKey: 'exams.manage' },
+        { label: 'Department Timetable', path: '/staff/hod/department/timetable', icon: <TimetableIcon fontSize="small" />, featureKey: 'timetable.manage' },
+        { label: 'Department Reports', path: '/staff/hod/department/reports', icon: <ReportsIcon fontSize="small" />, featureKey: 'analytics.view' },
+        { label: 'Department Communication', path: '/staff/hod/department/communication', icon: <CommunicationIcon fontSize="small" />, featureKey: 'communication.manage' },
         { label: 'Audit Logs', path: '/staff/hod/department/audit-logs', icon: <AuditIcon fontSize="small" /> },
         { label: 'My Work & Approvals', path: '/staff/hod/my-work', icon: <ApprovalIcon fontSize="small" /> },
       ],
@@ -208,27 +214,27 @@ function buildHodNavGroups(classTeacherOf?: string): NavGroup[] {
     {
       heading: 'MY TEACHING WORKSPACE',
       items: [
-        { label: 'My Timetable', path: `${teachBase}/timetable`, icon: <TimetableIcon fontSize="small" /> },
-        { label: 'My Classes', path: `${teachBase}/classes`, icon: <ClassesIcon fontSize="small" /> },
-        { label: 'My Subjects', path: `${teachBase}/subjects`, icon: <SubjectsIcon fontSize="small" /> },
-        { label: 'My Workload & History', path: `${teachBase}/workload`, icon: <WorkloadIcon fontSize="small" /> },
-        { label: 'Lesson Planning', path: `${teachBase}/lesson-planning`, icon: <LessonPlanIcon fontSize="small" /> },
-        { label: 'My Students', path: `${teachBase}/students`, icon: <DirectoryIcon fontSize="small" /> },
-        { label: 'Mark Class Attendance', path: `${teachBase}/attendance`, icon: <AttendanceIcon fontSize="small" /> },
-        { label: 'Homework & Assignments', path: `${teachBase}/assignments`, icon: <AssignmentsIcon fontSize="small" /> },
-        { label: 'Marks Entry', path: `${teachBase}/examinations`, icon: <ExamsIcon fontSize="small" /> },
-        { label: 'Student Performance', path: `${teachBase}/performance`, icon: <PerformanceIcon fontSize="small" /> },
-        { label: 'Parent Communication', path: `${teachBase}/communication`, icon: <CommunicationIcon fontSize="small" /> },
-        { label: 'Leave & My Attendance', path: `${teachBase}/leave`, icon: <LeaveIcon fontSize="small" /> },
+        { label: 'My Timetable', path: `${teachBase}/timetable`, icon: <TimetableIcon fontSize="small" />, featureKey: 'timetable.manage' },
+        { label: 'My Classes', path: `${teachBase}/classes`, icon: <ClassesIcon fontSize="small" />, featureKey: 'academics.manage' },
+        { label: 'My Subjects', path: `${teachBase}/subjects`, icon: <SubjectsIcon fontSize="small" />, featureKey: 'academics.manage' },
+        { label: 'My Workload & History', path: `${teachBase}/workload`, icon: <WorkloadIcon fontSize="small" />, featureKey: 'academics.manage' },
+        { label: 'Lesson Planning', path: `${teachBase}/lesson-planning`, icon: <LessonPlanIcon fontSize="small" />, featureKey: 'academics.manage' },
+        { label: 'My Students', path: `${teachBase}/students`, icon: <DirectoryIcon fontSize="small" />, featureKey: 'students.manage' },
+        { label: 'Mark Class Attendance', path: `${teachBase}/attendance`, icon: <AttendanceIcon fontSize="small" />, featureKey: 'attendance.manage' },
+        { label: 'Homework & Assignments', path: `${teachBase}/assignments`, icon: <AssignmentsIcon fontSize="small" />, featureKey: 'homework.manage' },
+        { label: 'Marks Entry', path: `${teachBase}/examinations`, icon: <ExamsIcon fontSize="small" />, featureKey: 'exams.manage' },
+        { label: 'Student Performance', path: `${teachBase}/performance`, icon: <PerformanceIcon fontSize="small" />, featureKey: 'analytics.view' },
+        { label: 'Parent Communication', path: `${teachBase}/communication`, icon: <CommunicationIcon fontSize="small" />, featureKey: 'communication.manage' },
+        { label: 'Leave & My Attendance', path: `${teachBase}/leave`, icon: <LeaveIcon fontSize="small" />, featureKey: 'hr.manage' },
         { label: 'My Work & Approvals', path: `${teachBase}/my-work`, icon: <ApprovalIcon fontSize="small" /> },
-        { label: 'Teaching Resources', path: `${teachBase}/resources`, icon: <ResourcesIcon fontSize="small" /> },
+        { label: 'Teaching Resources', path: `${teachBase}/resources`, icon: <ResourcesIcon fontSize="small" />, featureKey: 'academics.manage' },
       ],
     },
     {
       heading: 'ACCOUNT',
       items: [
         { label: 'My Profile', path: `${teachBase}/profile`, icon: <MyProfileIcon fontSize="small" /> },
-        { label: 'My Salary & Payslips', path: `${teachBase}/payslips`, icon: <FeesIcon fontSize="small" /> },
+        { label: 'My Salary & Payslips', path: `${teachBase}/payslips`, icon: <FeesIcon fontSize="small" />, featureKey: 'hr.payroll' },
         { label: 'Settings', path: `${teachBase}/settings`, icon: <SettingsIcon fontSize="small" /> },
         { label: 'Help & Support', path: `${teachBase}/support`, icon: <SupportIcon fontSize="small" /> },
       ],
@@ -236,7 +242,7 @@ function buildHodNavGroups(classTeacherOf?: string): NavGroup[] {
   ];
 }
 
-function buildAdminNavGroups(user: StaffUser, hasFeature: (key: string) => boolean): NavGroup[] {
+function buildAdminNavGroups(user: StaffUser): NavGroup[] {
   const p = user.permissions;
   const groups: NavGroup[] = [
     {
@@ -251,32 +257,31 @@ function buildAdminNavGroups(user: StaffUser, hasFeature: (key: string) => boole
   if (p.canManageAccounts || p.canResetPasswords) {
     opsItems.push({ label: 'Accounts & Logins', path: '/staff/admin/accounts', icon: <AccountsIcon fontSize="small" /> });
   }
+  if (p.canManageAccounts) {
+    opsItems.push({ label: 'Modules & Workspaces', path: '/staff/admin/feature-management', icon: <SettingsIcon fontSize="small" /> });
+  }
   if (p.canManageAdmissions || p.canManageStudents) {
-    if (hasFeature('admissions.manage')) {
-      opsItems.push({ label: 'Admissions CRM', path: '/staff/admin/admissions', icon: <DirectoryIcon fontSize="small" /> });
-    }
-    opsItems.push({ label: 'Admissions & Students', path: '/staff/admin/students', icon: <DirectoryIcon fontSize="small" /> });
+    opsItems.push({ label: 'Admissions CRM', path: '/staff/admin/admissions', icon: <DirectoryIcon fontSize="small" />, featureKey: 'admissions.manage' });
+    opsItems.push({ label: 'Admissions & Students', path: '/staff/admin/students', icon: <DirectoryIcon fontSize="small" />, featureKey: 'students.manage' });
   }
   if (p.canManageStaffRecords) {
-    opsItems.push({ label: 'Staff & Role Allocations', path: '/staff/admin/staff', icon: <ClassTeacherIcon fontSize="small" /> });
+    opsItems.push({ label: 'Staff & Role Allocations', path: '/staff/admin/staff', icon: <ClassTeacherIcon fontSize="small" />, featureKey: 'staff.manage' });
   }
   if (p.canManageAcademics || p.canManageTimetable) {
-    opsItems.push({ label: 'Academic Administration', path: '/staff/admin/academics', icon: <AcademicsIcon fontSize="small" /> });
-    if (hasFeature('timetable.manage')) {
-      opsItems.push({ label: 'Timetable Management', path: '/staff/admin/timetable', icon: <TimetableIcon fontSize="small" /> });
-    }
+    opsItems.push({ label: 'Academic Administration', path: '/staff/admin/academics', icon: <AcademicsIcon fontSize="small" />, featureKey: 'academics.manage' });
+    opsItems.push({ label: 'Timetable Management', path: '/staff/admin/timetable', icon: <TimetableIcon fontSize="small" />, featureKey: 'timetable.manage' });
   }
-  if ((p.canManageFees || p.canApplyFeeDiscounts) && hasFeature('finance.fees')) {
-    opsItems.push({ label: 'Fees & Finance', path: '/staff/admin/fees', icon: <FeesIcon fontSize="small" /> });
+  if (p.canManageFees || p.canApplyFeeDiscounts) {
+    opsItems.push({ label: 'Fees & Finance', path: '/staff/admin/fees', icon: <FeesIcon fontSize="small" />, featureKey: 'finance.fees' });
   }
   if (p.canManageHr) {
-    opsItems.push({ label: 'HR & Employee Records', path: '/staff/admin/hr', icon: <ClassTeacherIcon fontSize="small" /> });
+    opsItems.push({ label: 'HR & Employee Records', path: '/staff/admin/hr', icon: <ClassTeacherIcon fontSize="small" />, featureKey: 'hr.manage' });
   }
-  if ((p.canPreparePayroll || p.canProcessSalaryPayments) && hasFeature('hr.payroll')) {
-    opsItems.push({ label: 'Payroll, Payslips & Reports', path: '/staff/admin/payroll', icon: <ReportsIcon fontSize="small" /> });
+  if (p.canPreparePayroll || p.canProcessSalaryPayments) {
+    opsItems.push({ label: 'Payroll, Payslips & Reports', path: '/staff/admin/payroll', icon: <ReportsIcon fontSize="small" />, featureKey: 'hr.payroll' });
   }
   if (p.canManageOperations) {
-    opsItems.push({ label: 'Transport & Certificates', path: '/staff/admin/operations', icon: <OpsIcon fontSize="small" /> });
+    opsItems.push({ label: 'Transport & Certificates', path: '/staff/admin/operations', icon: <OpsIcon fontSize="small" />, featureKey: 'certificates.manage' });
   }
   if (opsItems.length > 0) {
     groups.push({ heading: `${p.adminDesignation || 'OPERATIONAL MODULES'}`.toUpperCase(), items: opsItems });
@@ -285,7 +290,7 @@ function buildAdminNavGroups(user: StaffUser, hasFeature: (key: string) => boole
     heading: 'ACCOUNT',
     items: [
       { label: 'My Profile', path: '/staff/admin/profile', icon: <MyProfileIcon fontSize="small" /> },
-      { label: 'My Salary & Payslips', path: '/staff/admin/payslips', icon: <FeesIcon fontSize="small" /> },
+      { label: 'My Salary & Payslips', path: '/staff/admin/payslips', icon: <FeesIcon fontSize="small" />, featureKey: 'hr.payroll' },
       { label: 'Settings', path: '/staff/admin/settings', icon: <SettingsIcon fontSize="small" /> },
       { label: 'Help & Support', path: '/staff/admin/support', icon: <SupportIcon fontSize="small" /> },
     ],
@@ -301,18 +306,19 @@ function buildPrincipalNavGroups(user: StaffUser): NavGroup[] {
       heading: 'SCHOOL MANAGEMENT',
       items: [
         { label: 'School Overview', path: '/staff/principal/dashboard', icon: <DashboardIcon fontSize="small" /> },
-        { label: 'Department Management', path: '/staff/principal/departments', icon: <DeptIcon fontSize="small" /> },
-        { label: 'Staff Management', path: '/staff/principal/staff', icon: <ClassTeacherIcon fontSize="small" /> },
-        { label: 'Student Management', path: '/staff/principal/students', icon: <DirectoryIcon fontSize="small" /> },
-        { label: 'Academic Management', path: '/staff/principal/academics', icon: <AcademicsIcon fontSize="small" /> },
-        { label: 'Attendance Management', path: '/staff/principal/attendance', icon: <AttendanceIcon fontSize="small" /> },
-        { label: 'Examination Management', path: '/staff/principal/examinations', icon: <ExamsIcon fontSize="small" /> },
-        { label: 'Timetable Management', path: '/staff/principal/timetable', icon: <TimetableIcon fontSize="small" /> },
-        { label: 'Fee & Admin Reports', path: '/staff/principal/oversight', icon: <FeesIcon fontSize="small" /> },
-        { label: 'Communication', path: '/staff/principal/announcements', icon: <AnnouncementsIcon fontSize="small" /> },
+        { label: 'Modules & Workspaces', path: '/staff/principal/feature-management', icon: <SettingsIcon fontSize="small" /> },
+        { label: 'Department Management', path: '/staff/principal/departments', icon: <DeptIcon fontSize="small" />, featureKey: 'academics.manage' },
+        { label: 'Staff Management', path: '/staff/principal/staff', icon: <ClassTeacherIcon fontSize="small" />, featureKey: 'staff.manage' },
+        { label: 'Student Management', path: '/staff/principal/students', icon: <DirectoryIcon fontSize="small" />, featureKey: 'students.manage' },
+        { label: 'Academic Management', path: '/staff/principal/academics', icon: <AcademicsIcon fontSize="small" />, featureKey: 'academics.manage' },
+        { label: 'Attendance Management', path: '/staff/principal/attendance', icon: <AttendanceIcon fontSize="small" />, featureKey: 'attendance.manage' },
+        { label: 'Examination Management', path: '/staff/principal/examinations', icon: <ExamsIcon fontSize="small" />, featureKey: 'exams.manage' },
+        { label: 'Timetable Management', path: '/staff/principal/timetable', icon: <TimetableIcon fontSize="small" />, featureKey: 'timetable.manage' },
+        { label: 'Fee & Admin Reports', path: '/staff/principal/oversight', icon: <FeesIcon fontSize="small" />, featureKey: 'finance.fees' },
+        { label: 'Communication', path: '/staff/principal/announcements', icon: <AnnouncementsIcon fontSize="small" />, featureKey: 'communication.manage' },
         { label: 'Approvals', path: '/staff/principal/approvals', icon: <ApprovalIcon fontSize="small" /> },
         { label: 'My Work & Inbox', path: '/staff/principal/my-work', icon: <ApprovalIcon fontSize="small" /> },
-        { label: 'Reports & Analytics', path: '/staff/principal/reports', icon: <ReportsIcon fontSize="small" /> },
+        { label: 'Reports & Analytics', path: '/staff/principal/reports', icon: <ReportsIcon fontSize="small" />, featureKey: 'analytics.view' },
         { label: 'Audit Trail', path: '/staff/principal/audit-logs', icon: <AuditIcon fontSize="small" /> },
         { label: 'Settings', path: '/staff/principal/settings', icon: <SettingsIcon fontSize="small" /> },
       ],
@@ -327,15 +333,15 @@ function buildPrincipalNavGroups(user: StaffUser): NavGroup[] {
       items: [
         { label: 'My Teaching Dashboard', path: `${teachBase}/dashboard`, icon: <SubjectsIcon fontSize="small" /> },
         ...(user.classTeacherOf
-          ? [{ label: `Class ${user.classTeacherOf} Workspace`, path: `${teachBase}/class-teacher`, icon: <ClassTeacherIcon fontSize="small" /> }]
+          ? [{ label: `Class ${user.classTeacherOf} Workspace`, path: `${teachBase}/class-teacher`, icon: <ClassTeacherIcon fontSize="small" />, featureKey: 'academics.manage' }]
           : []),
-        { label: 'My Classes', path: `${teachBase}/classes`, icon: <ClassesIcon fontSize="small" /> },
-        { label: 'My Subjects', path: `${teachBase}/subjects`, icon: <SubjectsIcon fontSize="small" /> },
-        { label: 'My Timetable', path: `${teachBase}/timetable`, icon: <TimetableIcon fontSize="small" /> },
-        { label: 'Mark Class Attendance', path: `${teachBase}/attendance`, icon: <AttendanceIcon fontSize="small" /> },
-        { label: 'Homework & Assignments', path: `${teachBase}/assignments`, icon: <AssignmentsIcon fontSize="small" /> },
-        { label: 'Marks Entry', path: `${teachBase}/examinations`, icon: <EvaluateIcon fontSize="small" /> },
-        { label: 'Parent Communication', path: `${teachBase}/communication`, icon: <CommunicationIcon fontSize="small" /> },
+        { label: 'My Classes', path: `${teachBase}/classes`, icon: <ClassesIcon fontSize="small" />, featureKey: 'academics.manage' },
+        { label: 'My Subjects', path: `${teachBase}/subjects`, icon: <SubjectsIcon fontSize="small" />, featureKey: 'academics.manage' },
+        { label: 'My Timetable', path: `${teachBase}/timetable`, icon: <TimetableIcon fontSize="small" />, featureKey: 'timetable.manage' },
+        { label: 'Mark Class Attendance', path: `${teachBase}/attendance`, icon: <AttendanceIcon fontSize="small" />, featureKey: 'attendance.manage' },
+        { label: 'Homework & Assignments', path: `${teachBase}/assignments`, icon: <AssignmentsIcon fontSize="small" />, featureKey: 'homework.manage' },
+        { label: 'Marks Entry', path: `${teachBase}/examinations`, icon: <EvaluateIcon fontSize="small" />, featureKey: 'exams.manage' },
+        { label: 'Parent Communication', path: `${teachBase}/communication`, icon: <CommunicationIcon fontSize="small" />, featureKey: 'communication.manage' },
       ],
     });
   }
@@ -344,7 +350,7 @@ function buildPrincipalNavGroups(user: StaffUser): NavGroup[] {
     heading: 'ACCOUNT',
     items: [
       { label: 'My Profile', path: '/staff/principal/profile', icon: <MyProfileIcon fontSize="small" /> },
-      { label: 'My Salary & Payslips', path: '/staff/principal/payslips', icon: <FeesIcon fontSize="small" /> },
+      { label: 'My Salary & Payslips', path: '/staff/principal/payslips', icon: <FeesIcon fontSize="small" />, featureKey: 'hr.payroll' },
       { label: 'Help & Support', path: '/staff/principal/support', icon: <SupportIcon fontSize="small" /> },
     ],
   });
@@ -359,9 +365,9 @@ function buildOtherStaffNavGroups(user: StaffUser): NavGroup[] {
       items: [
         { label: 'Dashboard', path: '/staff/operations/dashboard', icon: <DashboardIcon fontSize="small" /> },
         { label: 'Assigned Duties', path: '/staff/operations/duties', icon: <EvaluateIcon fontSize="small" /> },
-        { label: 'Attendance', path: '/staff/operations/attendance', icon: <AttendanceIcon fontSize="small" /> },
+        { label: 'Attendance', path: '/staff/operations/attendance', icon: <AttendanceIcon fontSize="small" />, featureKey: 'attendance.manage' },
         { label: 'Duty Schedule', path: '/staff/operations/schedule', icon: <TimetableIcon fontSize="small" /> },
-        { label: 'Leave Management', path: '/staff/operations/leave', icon: <LeaveIcon fontSize="small" /> },
+        { label: 'Leave Management', path: '/staff/operations/leave', icon: <LeaveIcon fontSize="small" />, featureKey: 'hr.manage' },
         { label: 'Work Reports', path: '/staff/operations/reports', icon: <ReportsIcon fontSize="small" /> },
         { label: 'Notifications', path: '/staff/operations/notifications', icon: <BellIcon fontSize="small" /> },
       ],
@@ -375,7 +381,7 @@ function buildOtherStaffNavGroups(user: StaffUser): NavGroup[] {
     {
       heading: 'ACCOUNT',
       items: [
-        { label: 'My Payslips', path: '/staff/operations/payslips', icon: <FeesIcon fontSize="small" /> },
+        { label: 'My Payslips', path: '/staff/operations/payslips', icon: <FeesIcon fontSize="small" />, featureKey: 'hr.payroll' },
         { label: 'My Profile', path: '/staff/operations/profile', icon: <MyProfileIcon fontSize="small" /> },
         { label: 'Settings', path: '/staff/operations/settings', icon: <SettingsIcon fontSize="small" /> },
         { label: 'Help & Support', path: '/staff/operations/support', icon: <SupportIcon fontSize="small" /> },
@@ -436,17 +442,23 @@ export const TeacherShell: React.FC<{
           ? '/staff/hod/teaching'
           : '/staff/teacher';
   const accountBase = isPrincipal ? '/staff/principal' : isAdmin ? '/staff/admin' : basePath;
-  const navGroups = user
+  const rawNavGroups = user
     ? isPrincipal
       ? buildPrincipalNavGroups(user)
       : isAdmin
-        ? buildAdminNavGroups(user, hasFeature)
+        ? buildAdminNavGroups(user)
         : isOtherStaff
           ? buildOtherStaffNavGroups(user)
           : isHod
             ? buildHodNavGroups(user.classTeacherOf)
             : buildTeacherNavGroups('/staff/teacher', user.classTeacherOf)
     : [];
+  const navGroups = rawNavGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => !item.featureKey || hasFeature(item.featureKey)),
+    }))
+    .filter((group) => group.items.length > 0);
 
   const activeNavItem = navGroups
     .flatMap((group) => group.items)

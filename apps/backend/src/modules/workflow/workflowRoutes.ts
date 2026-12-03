@@ -51,7 +51,7 @@ export function registerCentralWorkflowRoutes(
       const data = await submitWorkflowInstance(req.staffUser!, parsed.data);
       res.status(201).json({ success: true, data });
     } catch (err: any) {
-      res.status(err?.statusCode || 500).json({ success: false, message: err?.message || 'Failed to submit workflow' });
+      res.status(err?.statusCode || 500).json({ success: false, code: err?.code, message: err?.message || 'Failed to submit workflow' });
     }
   });
 

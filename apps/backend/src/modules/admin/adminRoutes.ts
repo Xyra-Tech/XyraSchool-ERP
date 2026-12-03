@@ -42,6 +42,14 @@ import { withSchoolDb } from '../../services/erpDb';
 import { ownerQuery } from '../platform/db';
 import { recordDbAudit } from '../workflow/workflowService';
 import { hashPassword } from '../platform/security';
+import {
+  createCustomWorkspaceTemplate,
+  getSchoolFeatureConfiguration,
+  resetWorkspaceTemplateToDefault,
+  saveUserWorkspaceAndOverrides,
+  saveWorkspaceTemplateConfig,
+  updateSchoolModulesConfig,
+} from '../../services/entitlementService';
 
 // Keep the parent-facing fee breakdown and instalment schedule in sync whenever the
 // ledger totals change, otherwise the portal shows contradictory pending amounts.
@@ -96,13 +104,20 @@ function applyFeeConcessionToBreakdown(fees: StudentFeeSummary, amount: number) 
   if (fees.pendingBalance <= 0) delete fees.nextDueDate;
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isFixtureSchool(schoolId: string): boolean {
+  return process.env.NODE_ENV !== 'production' && !UUID_RE.test(schoolId);
+}
+
 const CreateManagedAccountSchema = z.object({
   accountKind: z.enum(['STAFF', 'STUDENT', 'PARENT']),
   fullName: z.string().min(2).max(120),
   email: z.string().email(),
   mobile: z.string().min(7).max(20),
   username: z.string().min(3).max(60),
-  password: z.string().min(12, 'Set a temporary password with at least 12 characters.'),
+  password: z.string().min(12, 'Set a temporary password with at least 12 characters.').optional(),
+  workspaceId: z.string().uuid().optional(),
   // Staff specific fields
   staffRole: z.enum(['PRINCIPAL', 'HOD', 'TEACHER', 'ADMINISTRATIVE_STAFF', 'OTHER_STAFF']).optional(),
   employeeId: z.string().optional(),
@@ -389,12 +404,26 @@ export function registerAdminAndPrincipalOpsRoutes(
     requireAdminOrPrincipal('canManageAccounts'),
     async (req, res) => {
       const actor = req.staffUser!;
+      if (isFixtureSchool(actor.schoolId)) {
+        const list = buildManagedAccountsList(
+          store.staffAccounts,
+          store.accounts,
+          store.students,
+          actor.schoolId
+        );
+        res.json({ success: true, data: list });
+        return;
+      }
       try {
         const rows = await withSchoolDb(actor.schoolId, async (client) => {
           const result = await client.query(
-            `select id::text, email::text, username, full_name, mobile, role, designation,
-                    department, employee_id, status, linked_student_codes
-             from school_users where school_id::text = $1 order by created_at desc`,
+            `select u.id::text, u.email::text, u.username, u.full_name, u.mobile, u.role, u.designation,
+                    u.department, u.employee_id, u.status, u.linked_student_codes,
+                    u.workspace_id::text as workspace_id, w.name as workspace_name
+             from school_users u
+             left join school_workspaces w on w.id = u.workspace_id
+             where u.school_id::text = $1
+             order by u.created_at desc`,
             [actor.schoolId]
           );
           return result.rows;
@@ -414,6 +443,8 @@ export function registerAdminAndPrincipalOpsRoutes(
           employeeIdOrStudentId: u.employee_id || (u.linked_student_codes || [])[0] || '',
           status: u.status,
           adminDesignation: u.designation || undefined,
+          workspaceId: u.workspace_id || undefined,
+          workspaceName: u.workspace_name || undefined,
         }));
         res.json({ success: true, data });
       } catch (err) {
@@ -442,6 +473,145 @@ export function registerAdminAndPrincipalOpsRoutes(
       const email = d.email.trim().toLowerCase();
       const username = d.username.trim().toLowerCase();
       const linkedIds = Array.from(new Set((d.linkedStudentIds || []).map((id) => id.trim()).filter(Boolean)));
+
+      if (isFixtureSchool(actor.schoolId)) {
+        const effectivePassword = d.password || 'XyraPass@2026';
+        const dupStaff = store.staffAccounts.find(
+          (a) =>
+            a.user.email.toLowerCase() === email ||
+            a.user.username.toLowerCase() === username
+        );
+        const dupPortal = store.accounts.find(
+          (p) =>
+            p.user.email.toLowerCase() === email ||
+            p.user.username.toLowerCase() === username
+        );
+        if (dupStaff || dupPortal) {
+          res.status(409).json({
+            success: false,
+            message: 'An account with this email or username already exists.',
+          });
+          return;
+        }
+        if (d.accountKind === 'STAFF') {
+          const staffRole: StaffTopRole = d.staffRole || 'TEACHER';
+          const requiresPrincipalApproval =
+            store.approvalConfig.requirePrincipalApprovalForSensitiveAccount &&
+            staffRole === 'PRINCIPAL';
+          const empId =
+            d.employeeId?.trim() ||
+            `EMP-${staffRole.slice(0, 3)}-${Math.floor(300 + Math.random() * 699)}`;
+          const staffId = `STF-${Date.now()}-${Math.floor(Math.random() * 100)}`;
+          const newUser: StaffUser = {
+            id: staffId,
+            employeeId: empId,
+            role: staffRole,
+            teacherType: staffRole === 'TEACHER' ? 'SUBJECT_TEACHER' : undefined,
+            designation: d.designation || d.adminDesignation || staffRole.replace(/_/g, ' '),
+            department: d.department || 'General Administration',
+            qualification: 'Verified Staff Credentials',
+            joiningDate: new Date().toISOString().slice(0, 10),
+            employmentStatus: 'Active',
+            accountStatus: requiresPrincipalApproval ? 'SUSPENDED' : 'ACTIVE',
+            fullName: d.fullName.trim(),
+            email,
+            mobile: d.mobile.trim(),
+            username,
+            schoolId: actor.schoolId,
+            schoolName: actor.schoolName,
+            schoolCode: actor.schoolCode,
+            academicYearId: actor.academicYearId,
+            academicYear: actor.academicYear,
+            assignedClassSections: [],
+            assignedSubjectCodes: [],
+            permissions: {
+              ...buildDefaultPermissionsForRole(staffRole, {
+                adminDesignation: d.adminDesignation,
+                adminModules: d.adminModules,
+              }),
+              ...(staffRole === 'OTHER_STAFF'
+                ? {
+                    otherStaffCategory: (d.otherStaffCategory || 'Other Support Staff') as OtherStaffCategory,
+                    canAccessDutyStudentRoster: Boolean(d.canAccessDutyStudentRoster),
+                  }
+                : {}),
+            },
+            preferences: {
+              emailNotifications: true,
+              smsAlerts: false,
+              attendanceReminders: staffRole === 'TEACHER' || staffRole === 'HOD',
+              assignmentDeadlines: staffRole === 'TEACHER',
+              marksReminders: staffRole === 'TEACHER',
+              compactDensity: false,
+            },
+          };
+          store.staffAccounts.unshift({ user: newUser, password: effectivePassword });
+          let governanceRequest: GovernanceApprovalRequest | undefined;
+          if (requiresPrincipalApproval) {
+            governanceRequest = {
+              id: `gov-${Date.now()}`,
+              schoolId: actor.schoolId,
+              requestType: 'SENSITIVE_ACCOUNT',
+              title: `Activate Sensitive Account: ${newUser.fullName} (${newUser.role})`,
+              description: `Created by ${actor.fullName}. Pending Principal sign-off per School Security Policy before activation.`,
+              requestedByEmployeeId: actor.employeeId,
+              requestedByName: actor.fullName,
+              requestedAt: new Date().toISOString(),
+              status: 'Pending',
+              payload: { staffAccountId: newUser.id, role: newUser.role },
+            };
+            store.governanceApprovals.unshift(governanceRequest);
+          }
+          recordAudit(store, actor, {
+            category: 'Authentication',
+            action: requiresPrincipalApproval ? 'CREATED_STAFF_ACCOUNT_PENDING_APPROVAL' : 'CREATED_STAFF_ACCOUNT',
+            targetType: 'StaffAccount',
+            targetId: `${newUser.id} (${newUser.role})`,
+            newValue: `${newUser.email} / emp:${newUser.employeeId} / status:${newUser.accountStatus}`,
+          });
+          res.status(201).json({
+            success: true,
+            data: { account: newUser, pendingApproval: Boolean(requiresPrincipalApproval), governanceRequest },
+          });
+          return;
+        }
+        const validLinked = linkedIds.filter((id) => Boolean(store.students[id]));
+        const portalAcc: InternalPortalAccount = {
+          password: effectivePassword,
+          user: {
+            id: `${d.accountKind.slice(0, 3)}-${Date.now()}`,
+            role: d.accountKind,
+            fullName: d.fullName.trim(),
+            email,
+            mobile: d.mobile.trim(),
+            username,
+            linkedStudentIds: validLinked.length > 0 ? validLinked : ['STU2026001'],
+            relationship: d.relationship || (d.accountKind === 'PARENT' ? 'Guardian' : 'Student'),
+            schoolName: actor.schoolName,
+            schoolCode: actor.schoolCode,
+            preferences: { emailNotifications: true, smsAlerts: true, assignmentReminders: true, feeReminders: true },
+          },
+        };
+        store.accounts.unshift(portalAcc);
+        recordAudit(store, actor, {
+          category: 'Authentication',
+          action: `CREATED_${d.accountKind}_PORTAL_ACCOUNT`,
+          targetType: 'PortalAccount',
+          targetId: portalAcc.user.id,
+          newValue: `${portalAcc.user.email} -> [${portalAcc.user.linkedStudentIds.join(', ')}]`,
+        });
+        res.status(201).json({ success: true, data: { account: portalAcc.user } });
+        return;
+      }
+
+      if (!d.password) {
+        res.status(422).json({
+          success: false,
+          message: 'Set a temporary password with at least 12 characters.',
+        });
+        return;
+      }
+      const rawPassword = d.password;
 
       try {
         const created = await withSchoolDb(actor.schoolId, async (client) => {
@@ -498,14 +668,14 @@ export function registerAdminAndPrincipalOpsRoutes(
             `insert into school_users
                (school_id, email, username, password_hash, full_name, mobile, role,
                 designation, department, is_school_admin, status, employee_id,
-                permissions_json, linked_student_codes)
-             values ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, false, 'ACTIVE', $10, $11::jsonb, $12::text[])
+                permissions_json, linked_student_codes, workspace_id)
+             values ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, false, 'ACTIVE', $10, $11::jsonb, $12::text[], $13::uuid)
              returning id::text`,
             [
               actor.schoolId,
               email,
               username,
-              hashPassword(d.password),
+              hashPassword(rawPassword),
               d.fullName.trim(),
               d.mobile.trim(),
               role,
@@ -514,6 +684,7 @@ export function registerAdminAndPrincipalOpsRoutes(
               employeeId,
               JSON.stringify(permissions),
               linkedIds,
+              d.workspaceId || null,
             ]
           );
 
@@ -670,6 +841,27 @@ export function registerAdminAndPrincipalOpsRoutes(
         res.status(400).json({ success: false, message: 'Cannot suspend your own active session account.' });
         return;
       }
+      if (isFixtureSchool(actor.schoolId)) {
+        const target = store.staffAccounts.find(
+          (a) => a.user.id === req.params.accountId && a.user.schoolId === actor.schoolId
+        );
+        if (!target) {
+          res.status(404).json({ success: false, message: 'Staff account not found in this school' });
+          return;
+        }
+        const prev = target.user.accountStatus;
+        target.user.accountStatus = nextStatus;
+        recordAudit(store, actor, {
+          category: 'Authentication',
+          action: 'UPDATED_ACCOUNT_STATUS',
+          targetType: 'StaffAccount',
+          targetId: target.user.id,
+          previousValue: prev,
+          newValue: nextStatus,
+        });
+        res.json({ success: true, data: target.user });
+        return;
+      }
       try {
         const updated = await withSchoolDb(actor.schoolId, async (client) => {
           const result = await client.query(
@@ -705,6 +897,41 @@ export function registerAdminAndPrincipalOpsRoutes(
     requireAdminOrPrincipal('canResetPasswords', true),
     async (req, res) => {
       const actor = req.staffUser!;
+      if (isFixtureSchool(actor.schoolId)) {
+        const fixturePassword = String(req.body?.newPassword || 'XyraReset@2026');
+        if (fixturePassword.length < 8) {
+          res.status(422).json({ success: false, message: 'New password must be at least 8 characters.' });
+          return;
+        }
+        const staffAcc = store.staffAccounts.find(
+          (a) => a.user.id === req.params.accountId && a.user.schoolId === actor.schoolId
+        );
+        if (staffAcc) {
+          staffAcc.password = fixturePassword;
+          recordAudit(store, actor, {
+            category: 'Authentication',
+            action: 'ADMIN_RESET_PASSWORD',
+            targetType: 'StaffAccount',
+            targetId: staffAcc.user.id,
+          });
+          res.json({ success: true, message: `Password reset for ${staffAcc.user.fullName}` });
+          return;
+        }
+        const portalAcc = store.accounts.find((a) => a.user.id === req.params.accountId);
+        if (portalAcc) {
+          portalAcc.password = fixturePassword;
+          recordAudit(store, actor, {
+            category: 'Authentication',
+            action: 'ADMIN_RESET_PASSWORD',
+            targetType: 'PortalAccount',
+            targetId: portalAcc.user.id,
+          });
+          res.json({ success: true, message: `Password reset for ${portalAcc.user.fullName}` });
+          return;
+        }
+        res.status(404).json({ success: false, message: 'Account not found' });
+        return;
+      }
       const newPassword = String(req.body?.newPassword || '');
       if (newPassword.length < 12) {
         res.status(422).json({ success: false, message: 'New password must be at least 12 characters.' });
@@ -770,20 +997,18 @@ export function registerAdminAndPrincipalOpsRoutes(
 
       try {
         const dbList = await withSchoolDb(actor.schoolId, async (client) => {
-          const [stuRes, guardRes] = await Promise.all([
-            client.query(
-              `select * from erp_students where school_id = $1 order by created_at desc limit 500`,
-              [actor.schoolId]
-            ),
-            client.query(
-              `select sg.student_id, sg.is_primary, g.full_name, g.phone, g.email
-               from student_guardians sg
-               join erp_guardians g on g.id = sg.guardian_id
-               where sg.school_id = $1
-               order by sg.is_primary desc, g.created_at asc`,
-              [actor.schoolId]
-            ),
-          ]);
+          const stuRes = await client.query(
+            `select * from erp_students where school_id = $1 order by created_at desc limit 500`,
+            [actor.schoolId]
+          );
+          const guardRes = await client.query(
+            `select sg.student_id, sg.is_primary, g.full_name, g.phone, g.email
+             from student_guardians sg
+             join erp_guardians g on g.id = sg.guardian_id
+             where sg.school_id = $1
+             order by sg.is_primary desc, g.created_at asc`,
+            [actor.schoolId]
+          );
           const guardByStu = new Map<string, any>();
           for (const g of guardRes.rows) {
             if (!guardByStu.has(g.student_id)) guardByStu.set(g.student_id, g);
@@ -1123,11 +1348,26 @@ export function registerAdminAndPrincipalOpsRoutes(
     requireAdminOrPrincipal('canManageStaffRecords'),
     async (req, res) => {
       const actor = req.staffUser!;
+      if (isFixtureSchool(actor.schoolId)) {
+        const staffList = store.staffAccounts
+          .filter((a) => a.user.schoolId === actor.schoolId)
+          .map((a) => a.user);
+        res.json({
+          success: true,
+          data: {
+            staff: staffList,
+            assignments: store.staffAssignments.filter((a) => a.schoolId === actor.schoolId),
+            subjects: store.teacherSubjects,
+            classSections: store.classSections.filter((c) => c.schoolId === actor.schoolId),
+          },
+        });
+        return;
+      }
       try {
         const staffList = await withSchoolDb(actor.schoolId, async (client) => {
           const result = await client.query(
             `select id::text, email::text, full_name, mobile, username, role, designation,
-                    department, employee_id, status, permissions_json
+                    department, employee_id, status, permissions_json, workspace_id::text as workspace_id
              from school_users
              where school_id::text = $1 and role not in ('PARENT', 'STUDENT')
              order by created_at desc`,
@@ -1146,10 +1386,16 @@ export function registerAdminAndPrincipalOpsRoutes(
             schoolId: actor.schoolId,
             schoolName: actor.schoolName,
             schoolCode: actor.schoolCode,
+            workspaceId: u.workspace_id || undefined,
             accountStatus: u.status,
             assignedClassSections: [],
             assignedSubjectCodes: [],
-            permissions: u.permissions_json || {},
+            permissions: {
+              ...buildDefaultPermissionsForRole(u.role as StaffTopRole, {
+                adminDesignation: (u.designation || undefined) as AdminDesignation | undefined,
+              }),
+              ...(u.permissions_json || {}),
+            },
             preferences: {
               emailNotifications: true, smsAlerts: true, attendanceReminders: true,
               assignmentDeadlines: true, marksReminders: true, compactDensity: false,
@@ -2411,6 +2657,152 @@ export function registerAdminAndPrincipalOpsRoutes(
         console.error('[adminRoutes] rollover error:', err instanceof Error ? err.message : 'DB error');
         res.status(500).json({ success: false, message: 'Academic year rollover failed cleanly without partial corruption.' });
       }
+    }
+  );
+
+  // ----------------------------------------------------------------------------
+  // Workday-Inspired School Module & Workspace Configuration (School Admin)
+  // ----------------------------------------------------------------------------
+  app.get(
+    '/api/v1/staff/admin/feature-config',
+    requireStaffAuth,
+    requireAdminOrPrincipal('canManageAccounts'),
+    async (req, res) => {
+      const actor = req.staffUser!;
+      const cfg = await getSchoolFeatureConfiguration(actor.schoolId, {
+        actorRole: actor.role,
+        actorId: actor.id,
+      });
+      if (!cfg) {
+        res.status(404).json({ success: false, message: 'School configuration not found.' });
+        return;
+      }
+      res.json({ success: true, data: cfg });
+    }
+  );
+
+  app.put(
+    '/api/v1/staff/admin/feature-config/modules',
+    requireStaffAuth,
+    requireAdminOrPrincipal('canManageAccounts', true),
+    async (req, res) => {
+      const actor = req.staffUser!;
+      const updates = Array.isArray(req.body?.updates)
+        ? req.body.updates
+        : req.body?.featureKey && typeof req.body?.enabled === 'boolean'
+          ? [{ featureKey: String(req.body.featureKey), enabled: Boolean(req.body.enabled) }]
+          : [];
+      if (updates.length === 0) {
+        res.status(422).json({ success: false, message: 'Provide module updates array.' });
+        return;
+      }
+      const result = await updateSchoolModulesConfig(actor.schoolId, updates, req.body?.reason, {
+        id: actor.id,
+        email: actor.email,
+        role: actor.role,
+        isSuperAdmin: false,
+      });
+      if (!result.ok) {
+        res.status(result.status).json({ success: false, code: result.code, message: result.message });
+        return;
+      }
+      const cfg = await getSchoolFeatureConfiguration(actor.schoolId, { actorRole: actor.role, actorId: actor.id });
+      res.json({ success: true, data: cfg });
+    }
+  );
+
+  app.post(
+    '/api/v1/staff/admin/feature-config/workspaces',
+    requireStaffAuth,
+    requireAdminOrPrincipal('canManageAccounts', true),
+    async (req, res) => {
+      const actor = req.staffUser!;
+      const { name, description, baseRole, cloneFromWorkspaceId } = req.body || {};
+      if (!name || !baseRole) {
+        res.status(422).json({ success: false, message: 'Workspace name and baseRole are required.' });
+        return;
+      }
+      const created = await createCustomWorkspaceTemplate(
+        actor.schoolId,
+        {
+          name: String(name),
+          description: description ? String(description) : undefined,
+          baseRole: String(baseRole),
+          cloneFromWorkspaceId,
+        },
+        { id: actor.id, email: actor.email, role: actor.role, isSuperAdmin: false }
+      );
+      if (!created.ok) {
+        res.status(created.status).json({ success: false, code: created.code, message: created.message });
+        return;
+      }
+      const cfg = await getSchoolFeatureConfiguration(actor.schoolId, { actorRole: actor.role, actorId: actor.id });
+      res.status(201).json({ success: true, data: cfg, workspace: created.workspace });
+    }
+  );
+
+  app.put(
+    '/api/v1/staff/admin/feature-config/workspaces/:workspaceId',
+    requireStaffAuth,
+    requireAdminOrPrincipal('canManageAccounts', true),
+    async (req, res) => {
+      const actor = req.staffUser!;
+      const result = await saveWorkspaceTemplateConfig(
+        actor.schoolId,
+        String(req.params.workspaceId),
+        req.body || {},
+        req.body?.reason,
+        { id: actor.id, email: actor.email, role: actor.role, isSuperAdmin: false }
+      );
+      if (!result.ok) {
+        res.status(result.status).json({ success: false, code: result.code, message: result.message });
+        return;
+      }
+      const cfg = await getSchoolFeatureConfiguration(actor.schoolId, { actorRole: actor.role, actorId: actor.id });
+      res.json({ success: true, data: cfg });
+    }
+  );
+
+  app.post(
+    '/api/v1/staff/admin/feature-config/workspaces/:workspaceId/reset',
+    requireStaffAuth,
+    requireAdminOrPrincipal('canManageAccounts', true),
+    async (req, res) => {
+      const actor = req.staffUser!;
+      const result = await resetWorkspaceTemplateToDefault(
+        actor.schoolId,
+        String(req.params.workspaceId),
+        req.body?.reason,
+        { id: actor.id, email: actor.email, role: actor.role, isSuperAdmin: false }
+      );
+      if (!result.ok) {
+        res.status(result.status).json({ success: false, code: result.code, message: result.message });
+        return;
+      }
+      const cfg = await getSchoolFeatureConfiguration(actor.schoolId, { actorRole: actor.role, actorId: actor.id });
+      res.json({ success: true, data: cfg });
+    }
+  );
+
+  app.put(
+    '/api/v1/staff/admin/feature-config/users/:userId',
+    requireStaffAuth,
+    requireAdminOrPrincipal('canManageAccounts', true),
+    async (req, res) => {
+      const actor = req.staffUser!;
+      const result = await saveUserWorkspaceAndOverrides(
+        actor.schoolId,
+        String(req.params.userId),
+        req.body || {},
+        req.body?.reason,
+        { id: actor.id, email: actor.email, role: actor.role, isSuperAdmin: false }
+      );
+      if (!result.ok) {
+        res.status(result.status).json({ success: false, code: result.code, message: result.message });
+        return;
+      }
+      const cfg = await getSchoolFeatureConfiguration(actor.schoolId, { actorRole: actor.role, actorId: actor.id });
+      res.json({ success: true, data: cfg });
     }
   );
 }

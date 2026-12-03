@@ -12,6 +12,7 @@ import {
   StaffTopRole,
   StaffUser,
   TeacherNotificationItem,
+  WorkspaceActionKey,
 } from '@xyratech/shared-types/staff';
 
 interface StaffContextValue {
@@ -39,6 +40,7 @@ interface StaffContextValue {
   closeToast: () => void;
   schoolContext: any | null;
   hasFeature: (featureKey: string) => boolean;
+  hasAction: (featureKey: string, action: WorkspaceActionKey) => boolean;
   refreshSchoolContext: () => Promise<void>;
 }
 
@@ -239,6 +241,16 @@ export const StaffProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [schoolContext]
   );
 
+  const hasAction = useCallback(
+    (featureKey: string, action: WorkspaceActionKey): boolean => {
+      if (!hasFeature(featureKey)) return false;
+      const act = schoolContext?.actionMap?.[featureKey];
+      if (!act) return true;
+      return Boolean(act[action]);
+    },
+    [schoolContext, hasFeature]
+  );
+
   const unreadCount = notifications.filter((n) => !n.isRead).length;
 
   return (
@@ -263,6 +275,7 @@ export const StaffProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         closeToast,
         schoolContext,
         hasFeature,
+        hasAction,
         refreshSchoolContext,
       }}
     >
